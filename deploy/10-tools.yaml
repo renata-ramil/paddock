@@ -31,9 +31,9 @@ spec:
         env:
         - name: REFUNDS_PASSWORD
           valueFrom:
-            secretKeyRef: {name: paddock-sessionlog-db, key: app-password}
+            secretKeyRef: {name: paddock-sessionlog-db, key: tools-password}
         - name: REFUNDS_DSN
-          value: postgresql://sessionlog:$(REFUNDS_PASSWORD)@sessionlog-db.paddock.svc.cluster.local:5432/sessionlog
+          value: postgresql://paddock_tools:$(REFUNDS_PASSWORD)@sessionlog-db.paddock.svc.cluster.local:5432/sessionlog
         resources:
           requests:
             cpu: 50m

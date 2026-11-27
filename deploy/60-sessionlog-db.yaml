@@ -46,7 +46,14 @@ data:
     CREATE OR REPLACE TRIGGER refunds_append_only
       BEFORE UPDATE OR DELETE OR TRUNCATE ON refunds
       FOR EACH STATEMENT EXECUTE FUNCTION reject_change();
-    GRANT SELECT, INSERT ON refunds TO sessionlog;
+    -- The tool server gets its own login that sees only the ledger; scripts/sessionlog-migrate.sh sets its password
+    DO $$ BEGIN
+      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'paddock_tools') THEN CREATE ROLE paddock_tools LOGIN; END IF;
+    END $$;
+    GRANT CONNECT ON DATABASE sessionlog TO paddock_tools;
+    GRANT USAGE ON SCHEMA public TO paddock_tools;
+    GRANT SELECT, INSERT ON refunds TO paddock_tools;
+    REVOKE ALL ON refunds FROM sessionlog;
 ---
 apiVersion: v1
 kind: Service

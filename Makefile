@@ -72,8 +72,7 @@ wait:
 
 # Applying the refund ledger schema; init scripts run only on a new database, so this covers existing ones
 migrate:
-	$(K) get configmap sessionlog-init -n paddock -o jsonpath='{.data.02-refunds\.sql}' | \
-	  $(K) exec -i -n paddock sessionlog-db-0 -- psql -q -v ON_ERROR_STOP=1 -U postgres -d sessionlog
+	scripts/sessionlog-migrate.sh
 
 # Scripts use the current kubectl context, which `make up` sets to this cluster
 test:

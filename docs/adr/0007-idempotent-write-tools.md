@@ -10,11 +10,11 @@ A harness can crash after `refund_order` runs but before the result reaches the 
 
 The harness builds the key as `<session_id>:<step>`. Both parts come from the log, so a new pod sends the same key for the same step. No extra state is needed.
 
-The table lives in the existing session log Postgres. It is durable, already deployed, and already append-only by trigger. The tool server joins as a session log client and uses the app role, which gets SELECT and INSERT on `refunds`. Keys are scoped by caller, so one customer's key cannot collide with another's.
+The table lives in the existing session log Postgres. It is durable, already deployed, and already append-only by trigger. The tool server joins as a session log client with its own login, `paddock_tools`. That login has SELECT and INSERT on `refunds` and nothing else. The harness login has no access to `refunds`. Keys are scoped by caller, so one customer's key cannot collide with another's.
 
 ## Consequences
 - A crashed harness can retry any step. A refund runs at most once per key (`scripts/idempotency-test.sh`, `scripts/resume-demo.sh`).
 - The tool server now depends on Postgres for refunds. Read tools do not touch it.
-- The tool server shares the app role with harnesses, so it can also read `session_events`. A separate role would tighten this.
-- Init scripts run only on a new database. `make migrate` applies the `refunds` schema to an existing one and is safe to rerun.
+- A bug in the tool server cannot read or write the session log, and a harness cannot forge a refund row.
+- Init scripts run only on a new database. `make migrate` (`scripts/sessionlog-migrate.sh`) applies the `refunds` schema and the `paddock_tools` login to an existing one and is safe to rerun.
 - The key is a tool argument, not a header the platform sets. A model calling the tool directly must supply its own key.
