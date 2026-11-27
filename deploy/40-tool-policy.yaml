@@ -19,5 +19,5 @@ spec:
           matchExpressions:
           # support-agent: read-only customer tools
           - 'jwt.sub == "spiffe://paddock.local/ns/kagent/sa/support-agent" && mcp.tool.name in ["get_profile", "list_orders"]'
-          # resume demo harness (deploy/70): same read-only tools
-          - 'jwt.sub == "spiffe://paddock.local/ns/kagent/sa/paddock-harness" && mcp.tool.name in ["get_profile", "list_orders"]'
+          # resume demo harness (deploy/70): read tools plus refund_order, which it calls with an idempotency key
+          - 'jwt.sub == "spiffe://paddock.local/ns/kagent/sa/paddock-harness" && mcp.tool.name in ["get_profile", "list_orders", "refund_order"]'

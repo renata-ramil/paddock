@@ -8,10 +8,13 @@ another user's data.
 import json
 import logging
 import os
+import uuid
 
+import psycopg
 import uvicorn
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from psycopg.types.json import Jsonb
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
@@ -80,15 +83,42 @@ def list_orders(ctx: Context) -> list[dict]:
 
 
 @mcp.tool()
-def refund_order(order_id: str, ctx: Context) -> dict:
-    """Refund one of the current customer's orders."""
+def refund_order(order_id: str, idempotency_key: str, ctx: Context) -> dict:
+    """Refund one of the current customer's orders.
+
+    Retrying with the same idempotency_key returns the first result and refunds nothing more.
+    """
     user = caller(ctx)
-    audit(ctx, "refund_order", user, order_id=order_id)
+    audit(ctx, "refund_order", user, order_id=order_id, idempotency_key=idempotency_key)
     # Checking ownership in the tool, so a smuggled order id gets nothing
-    for order in ORDERS[user]:
-        if order["order_id"] == order_id:
-            return {"order_id": order_id, "refunded_cents": order["amount_cents"], "status": "refund_pending"}
-    raise ToolError("order not found")
+    order = next((o for o in ORDERS[user] if o["order_id"] == order_id), None)
+    if order is None:
+        raise ToolError("order not found")
+    if not idempotency_key:
+        raise ToolError("idempotency_key is required")
+    result = {
+        "refund_id": f"R-{uuid.uuid4().hex[:8]}",
+        "order_id": order_id,
+        "refunded_cents": order["amount_cents"],
+        "status": "refund_pending",
+    }
+    # Recording the refund in the ledger first; the primary key (caller, idempotency_key) lets only one insert win
+    with psycopg.connect(os.environ["REFUNDS_DSN"]) as conn:
+        row = conn.execute(
+            """INSERT INTO refunds (caller, idempotency_key, order_id, result) VALUES (%s, %s, %s, %s)
+               ON CONFLICT (caller, idempotency_key) DO NOTHING RETURNING result""",
+            (user, idempotency_key, order_id, Jsonb(result)),
+        ).fetchone()
+        if row:
+            return row[0]
+        # Replaying a key: returning the first result instead of refunding again
+        first_order, first_result = conn.execute(
+            "SELECT order_id, result FROM refunds WHERE caller = %s AND idempotency_key = %s", (user, idempotency_key)
+        ).fetchone()
+    if first_order != order_id:
+        raise ToolError("idempotency_key was already used for another order")
+    log.info("replayed refund caller=%s idempotency_key=%s", user, idempotency_key)
+    return first_result
 
 
 @mcp.tool()

@@ -19,7 +19,7 @@ kubectl wait job/harness-demo -n kagent --for=condition=complete --timeout=300s 
 echo "job complete. event log for $SID:"
 "${PSQL[@]}" -F ' | ' -c "select seq, type, left(payload::text, 100) from session_events where session_id='$SID' order by seq"
 
-# Checking the resume: two wakes, each tool result exactly once, one completion
-r=$("${PSQL[@]}" -c "select count(*) filter (where type='harness_woke'), count(*) filter (where type='tool_result'), count(distinct payload->>'tool') filter (where type='tool_result'), count(*) filter (where type='session_completed') from session_events where session_id='$SID'")
-echo "harness_woke | tool_result | distinct tools | completed = $r"
-[ "$r" = "2|2|2|1" ] && echo "PASS: resumed from the log after the pod was killed" || { echo "FAIL"; exit 1; }
+# Checking the resume: two wakes, each tool result exactly once, one completion, one refund in the ledger
+r=$("${PSQL[@]}" -c "select count(*) filter (where type='harness_woke'), count(*) filter (where type='tool_result'), count(distinct payload->>'tool') filter (where type='tool_result'), count(*) filter (where type='session_completed'), (select count(*) from refunds where idempotency_key like '$SID:%') from session_events where session_id='$SID'")
+echo "harness_woke | tool_result | distinct tools | completed | refunds = $r"
+[ "$r" = "2|3|3|1|1" ] && echo "PASS: resumed from the log after the pod was killed" || { echo "FAIL"; exit 1; }

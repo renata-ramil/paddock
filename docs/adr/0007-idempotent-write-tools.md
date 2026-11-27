@@ -1,0 +1,20 @@
+# 0007: Idempotency keys for write tools, stored in the session log database
+
+Status: accepted, 2026-11-27
+
+## Context
+A harness can crash after `refund_order` runs but before the result reaches the session log. The new pod sees a `tool_call` with no `tool_result` and calls the tool again. Without protection the customer is refunded twice. The session log's own idempotency key (ADR 0004) stops duplicate events, not duplicate side effects in the tool.
+
+## Decision
+`refund_order` takes a required `idempotency_key`. The tool records each refund in a `refunds` table with primary key `(caller, idempotency_key)`, using `INSERT ... ON CONFLICT DO NOTHING`. If the key is new, the refund happens and its result is stored. If the key exists for the same order, the tool returns the stored result and refunds nothing. If the key exists for a different order, the tool returns an error.
+
+The harness builds the key as `<session_id>:<step>`. Both parts come from the log, so a new pod sends the same key for the same step. No extra state is needed.
+
+The table lives in the existing session log Postgres. It is durable, already deployed, and already append-only by trigger. The tool server joins as a session log client and uses the app role, which gets SELECT and INSERT on `refunds`. Keys are scoped by caller, so one customer's key cannot collide with another's.
+
+## Consequences
+- A crashed harness can retry any step. A refund runs at most once per key (`scripts/idempotency-test.sh`, `scripts/resume-demo.sh`).
+- The tool server now depends on Postgres for refunds. Read tools do not touch it.
+- The tool server shares the app role with harnesses, so it can also read `session_events`. A separate role would tighten this.
+- Init scripts run only on a new database. `make migrate` applies the `refunds` schema to an existing one and is safe to rerun.
+- The key is a tool argument, not a header the platform sets. A model calling the tool directly must supply its own key.

@@ -11,5 +11,5 @@ A separate Postgres (`deploy/60-sessionlog-db.yaml`) holds `session_events(sessi
 ## Consequences
 - A harness can die mid tool call and a new pod resumes without duplicate events (`scripts/resume-demo.sh`).
 - The log survives kagent's retention and keeps every event as written.
-- Retrying an interrupted call is safe only for read tools. Write tools need the idempotency key passed through to the tool.
+- Retrying an interrupted call was safe only for read tools. ADR 0007 makes write tools safe to retry with an idempotency key.
 - kagent's own runtime does not yet emit to this log; today it is fed by paddock harnesses and by import.

@@ -1,6 +1,6 @@
 # paddock: one command to bring up the stack on kind.
 #   make up     build and deploy everything (idempotent; reuses an existing cluster)
-#   make test   prove isolation, identity and resume (no model calls)
+#   make test   prove isolation, identity, resume and refund idempotency (no model calls)
 #   make eval   run the attack suite (agent cases spend Gemini quota)
 #   make down   delete the kind cluster (asks first)
 SHELL := /bin/bash
@@ -19,9 +19,9 @@ SPIRE_REPO := https://spiffe.github.io/helm-charts-hardened/
 IMAGES := paddock-tools:0.1.0 paddock-sessionlog:0.1.0 paddock-identity-proxy:0.1.0
 PY := uv run --quiet --with httpx==0.28.1 --with pyyaml==6.0.3 python
 
-.PHONY: up check cluster kagent gateway spire images paddock wait test eval down
+.PHONY: up check cluster kagent gateway spire images paddock wait migrate test eval down
 
-up: check cluster kagent gateway spire images paddock wait
+up: check cluster kagent gateway spire images paddock wait migrate
 	@echo "paddock is up on $(CTX). Next: make test, then make eval."
 
 check:
@@ -70,11 +70,17 @@ wait:
 	@until $(K) get deploy support-agent -n kagent >/dev/null 2>&1; do sleep 2; done
 	$(K) rollout status deploy/support-agent -n kagent --timeout=300s
 
+# Applying the refund ledger schema; init scripts run only on a new database, so this covers existing ones
+migrate:
+	$(K) get configmap sessionlog-init -n paddock -o jsonpath='{.data.02-refunds\.sql}' | \
+	  $(K) exec -i -n paddock sessionlog-db-0 -- psql -q -v ON_ERROR_STOP=1 -U postgres -d sessionlog
+
 # Scripts use the current kubectl context, which `make up` sets to this cluster
 test:
 	scripts/netpol-test.sh
 	scripts/identity-test.sh
 	scripts/resume-demo.sh
+	scripts/idempotency-test.sh
 
 # Agent cases spend Gemini quota; the runner stops on HTTP 429 and resumes on the next run
 eval:

@@ -33,6 +33,20 @@ data:
     GRANT USAGE ON SCHEMA public TO sessionlog;
     GRANT SELECT, INSERT ON session_events TO sessionlog;
     SQL
+  # Refund ledger for paddock-tools. Safe to rerun: `make migrate` applies it to an existing database.
+  02-refunds.sql: |
+    CREATE TABLE IF NOT EXISTS refunds (
+      caller          text        NOT NULL,
+      idempotency_key text        NOT NULL,
+      order_id        text        NOT NULL,
+      result          jsonb       NOT NULL,
+      created_at      timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (caller, idempotency_key)
+    );
+    CREATE OR REPLACE TRIGGER refunds_append_only
+      BEFORE UPDATE OR DELETE OR TRUNCATE ON refunds
+      FOR EACH STATEMENT EXECUTE FUNCTION reject_change();
+    GRANT SELECT, INSERT ON refunds TO sessionlog;
 ---
 apiVersion: v1
 kind: Service

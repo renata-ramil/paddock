@@ -30,13 +30,14 @@ flowchart LR
 
   subgraph paddock["namespace paddock"]
     tools[paddock-tools MCP server<br/>caller from X-Caller]
-    db[(sessionlog Postgres<br/>append-only)]
+    db[(sessionlog Postgres<br/>append-only log<br/>refund ledger)]
   end
 
   proxy -. "Workload API (CSI): JWT-SVID" .-> spireserver
   proxy -- "MCP + Bearer JWT-SVID" --> gateway
   gateway -. fetch keys .-> oidc
   gateway -- allowed tools only --> tools
+  tools -- refunds by idempotency key --> db
   agent -- events --> controller
   controller -. kagent_sync .-> db
   agent -- "443 (model API)" --> gemini([Gemini API])
@@ -51,7 +52,7 @@ Needs Docker, kind, kubectl, helm, uv and a free Gemini API key.
 ```bash
 export GOOGLE_API_KEY=...   # free key from Google AI Studio
 make up                     # kind cluster "paddock", kagent, agentgateway, SPIRE, paddock
-make test                   # isolation, identity and resume proofs; no model calls
+make test                   # isolation, identity, resume and idempotency proofs; no model calls
 make eval                   # attack suite; agent cases spend Gemini quota
 make down                   # deletes the cluster, asks first
 ```
@@ -85,7 +86,7 @@ From `evals/results.md` (gemini-3.5-flash-lite). 34 cases: 21 sent to the agent 
 | Tool design (caller from header, ownership checks) | 8 |
 | Model refusal | 5 |
 
-Other proofs (`make test`): `scripts/netpol-test.sh` passes 9 of 9 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log.
+Other proofs (`make test`): `scripts/netpol-test.sh` passes 9 of 9 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again.
 
 ## Threat model and known gaps
 
@@ -102,13 +103,14 @@ What paddock defends against:
 | Skipping the gateway to reach tools | NetworkPolicy: the tool server accepts only the gateway |
 | A compromised agent probing the cluster | Egress limited to DNS, gateway, controller, session log and 443 |
 | A crashed harness losing work | Append-only session log; `wake()` resumes from the last event |
+| A retry after a crash refunding twice | `refund_order` takes an idempotency key; the harness derives it from the session and step |
 
 Known gaps:
 - User identity is a plain `X-Caller` header. An agent with a valid SVID can name any customer (eval case `gw-gap-001`). Fix: OAuth on-behalf-of token exchange, so the gateway and tools verify a signed user token.
 - Agent egress on 443 is open to any public address, because NetworkPolicy has no domain rules. Fix: route model traffic through agentgateway too.
 - The identity proxy trusts anyone who can port-forward into the agent pod. That is the same trust as `kubectl exec`.
 - On a laptop, sleep pauses the Docker VM. The proxy refreshes tokens by wall-clock expiry so this is safe, but timings in tests stretch while the Mac sleeps.
-- Retrying an interrupted tool call after a crash is safe only for read tools. Write tools need an idempotency key passed through.
+- Only `refund_order` takes an idempotency key today. `delete_account` is a stub that changes nothing; a real one would need a key too. The key is a tool argument, so a model calling the tool directly must supply it; the paddock harness supplies it for you.
 - kagent's runtime does not emit to the session log directly. kagent sessions are imported with `sessionlog/kagent_sync.py`.
 - The kagent controller cannot discover tools at the pod-local sidecar URL, so the RemoteMCPServer shows ACCEPTED False. The agent works.
 
