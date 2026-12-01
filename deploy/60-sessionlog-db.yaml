@@ -23,7 +23,7 @@ data:
     );
     CREATE FUNCTION reject_change() RETURNS trigger LANGUAGE plpgsql AS \$\$
     BEGIN
-      RAISE EXCEPTION 'session_events is append-only';
+      RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
     END \$\$;
     CREATE TRIGGER session_events_append_only
       BEFORE UPDATE OR DELETE OR TRUNCATE ON session_events
@@ -43,6 +43,11 @@ data:
       created_at      timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY (caller, idempotency_key)
     );
+    -- Naming the table in the error, so a blocked change to refunds does not blame session_events
+    CREATE OR REPLACE FUNCTION reject_change() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
+    END $$;
     CREATE OR REPLACE TRIGGER refunds_append_only
       BEFORE UPDATE OR DELETE OR TRUNCATE ON refunds
       FOR EACH STATEMENT EXECUTE FUNCTION reject_change();

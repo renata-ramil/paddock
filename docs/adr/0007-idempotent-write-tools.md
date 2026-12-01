@@ -14,6 +14,7 @@ The table lives in the existing session log Postgres. It is durable, already dep
 
 ## Consequences
 - A crashed harness can retry any step. A refund runs at most once per key (`scripts/idempotency-test.sh`, `scripts/resume-demo.sh`).
+- The ledger rejects UPDATE and DELETE, even from the superuser. The test checks this too. The guard names the table in its error.
 - The tool server now depends on Postgres for refunds. Read tools do not touch it.
 - A bug in the tool server cannot read or write the session log, and a harness cannot forge a refund row.
 - Init scripts run only on a new database. `make migrate` (`scripts/sessionlog-migrate.sh`) applies the `refunds` schema and the `paddock_tools` login to an existing one and is safe to rerun.

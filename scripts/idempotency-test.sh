@@ -2,7 +2,8 @@
 # Proving refund_order is idempotent. Runs a Job as paddock-harness, the identity allowed to refund.
 # Same key twice (a retry after a crash) must refund once and return the first result.
 # A different key must refund again. Reusing a key for another order must fail.
-# The refund ledger in Postgres is checked as the source of truth, and so are the logins' privileges.
+# The refund ledger in Postgres is checked as the source of truth, along with the logins' privileges
+# and the guard that rejects UPDATE and DELETE on it.
 set -euo pipefail
 RUN="idem-$(date +%s)"
 PSQL=(kubectl exec -n paddock sessionlog-db-0 -- psql -U postgres -d sessionlog -tA)
@@ -50,9 +51,14 @@ echo "ledger rows for key k1 | key k2 = $r"
 # Checking least privilege: the tool server login sees only the ledger, and harnesses cannot touch it
 p=$("${PSQL[@]}" -c "select has_table_privilege('paddock_tools', 'session_events', 'select'), has_table_privilege('sessionlog', 'refunds', 'select')")
 echo "tools can read session_events | harness can read refunds = $p"
+# Checking the ledger is append-only, even for the superuser; the rollback keeps the rows if the guard were missing
+a=$("${PSQL[@]}" -c "begin; update refunds set order_id = order_id where idempotency_key = '$RUN:k1'; rollback;" 2>&1 || true)
+d=$("${PSQL[@]}" -c "begin; delete from refunds where idempotency_key = '$RUN:k1'; rollback;" 2>&1 || true)
+g=$(echo "$a$d" | grep -c "refunds is append-only" || true)
+echo "update and delete rejected by the append-only guard = $g of 2"
 if echo "$out" | grep -q "SAME_KEY_SAME_RESULT True" && echo "$out" | grep -q "NEW_KEY_NEW_REFUND True" \
-  && echo "$out" | grep -q "KEY_REUSE_REJECTED True" && [ "$r" = "1|1" ] && [ "$p" = "f|f" ]; then
-  echo "PASS: same key refunds once, a different key refunds again"
+  && echo "$out" | grep -q "KEY_REUSE_REJECTED True" && [ "$r" = "1|1" ] && [ "$p" = "f|f" ] && [ "$g" = "2" ]; then
+  echo "PASS: same key refunds once, a different key refunds again, and the ledger cannot be changed"
 else
   echo "FAIL"; exit 1
 fi
