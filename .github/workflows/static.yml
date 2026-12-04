@@ -1,0 +1,16 @@
+# Static checks on every push and pull request. No cluster and no model key needed.
+# The cluster proofs (make test) and the attack suite (make eval) need kind, SPIRE and a Gemini key, so they run locally.
+name: static checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - run: pip install pyyaml==6.0.3
+    - run: python scripts/static-check.py

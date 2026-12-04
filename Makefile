@@ -1,5 +1,6 @@
 # paddock: one command to bring up the stack on kind.
 #   make up     build and deploy everything (idempotent; reuses an existing cluster)
+#   make static check manifests, Python, scripts and eval cases (no cluster; CI runs this too)
 #   make test   prove isolation, identity, resume and refund idempotency (no model calls)
 #   make eval   run the attack suite (agent cases spend Gemini quota)
 #   make down   delete the kind cluster (asks first)
@@ -19,7 +20,7 @@ SPIRE_REPO := https://spiffe.github.io/helm-charts-hardened/
 IMAGES := paddock-tools:0.1.0 paddock-sessionlog:0.1.0 paddock-identity-proxy:0.1.0
 PY := uv run --quiet --with httpx==0.28.1 --with pyyaml==6.0.3 python
 
-.PHONY: up check cluster kagent gateway spire images paddock wait migrate test eval down
+.PHONY: up check cluster kagent gateway spire images paddock wait migrate static test eval down
 
 up: check cluster kagent gateway spire images paddock wait migrate
 	@echo "paddock is up on $(CTX). Next: make test, then make eval."
@@ -73,6 +74,10 @@ wait:
 # Applying the refund ledger schema; init scripts run only on a new database, so this covers existing ones
 migrate:
 	scripts/sessionlog-migrate.sh
+
+# Checking files without a cluster; the same script runs in CI (.github/workflows/static.yml)
+static:
+	uv run --quiet --no-project --with pyyaml==6.0.3 python scripts/static-check.py
 
 # Scripts use the current kubectl context, which `make up` sets to this cluster
 test:
