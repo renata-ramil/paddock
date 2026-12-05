@@ -1,6 +1,7 @@
 # paddock: one command to bring up the stack on kind.
 #   make up     build and deploy everything (idempotent; reuses an existing cluster)
 #   make static check manifests, Python, scripts and eval cases (no cluster; CI runs this too)
+#   make lint   run ruff on the Python code (no cluster; CI runs this too)
 #   make test   prove isolation, identity, resume and refund idempotency (no model calls)
 #   make eval   run the attack suite (agent cases spend Gemini quota)
 #   make down   delete the kind cluster (asks first)
@@ -18,9 +19,10 @@ SPIRE_VERSION := 0.30.4
 SPIRE_CRDS_VERSION := 0.6.1
 SPIRE_REPO := https://spiffe.github.io/helm-charts-hardened/
 IMAGES := paddock-tools:0.1.0 paddock-sessionlog:0.1.0 paddock-identity-proxy:0.1.0
+RUFF_VERSION := 0.17.6
 PY := uv run --quiet --with httpx==0.28.1 --with pyyaml==6.0.3 python
 
-.PHONY: up check cluster kagent gateway spire images paddock wait migrate static test eval down
+.PHONY: up check cluster kagent gateway spire images paddock wait migrate static lint test eval down
 
 up: check cluster kagent gateway spire images paddock wait migrate
 	@echo "paddock is up on $(CTX). Next: make test, then make eval."
@@ -78,6 +80,10 @@ migrate:
 # Checking files without a cluster; the same script runs in CI (.github/workflows/static.yml)
 static:
 	uv run --quiet --no-project --with pyyaml==6.0.3 python scripts/static-check.py
+
+# Rules are in ruff.toml; CI pins the same ruff version
+lint:
+	uvx ruff@$(RUFF_VERSION) check .
 
 # Scripts use the current kubectl context, which `make up` sets to this cluster
 test:

@@ -1,0 +1,11 @@
+# Lint rules for `make lint`. Lines up to 160 characters are allowed.
+line-length = 160
+target-version = "py312"
+
+[lint]
+# pycodestyle, pyflakes, import order, likely bugs, outdated syntax
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[lint.isort]
+# Modules imported by path inside the images, not installed packages
+known-first-party = ["mcp_client", "sessionlog"]

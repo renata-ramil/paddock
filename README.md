@@ -53,6 +53,7 @@ Needs Docker, kind, kubectl, helm, uv and a free Gemini API key.
 export GOOGLE_API_KEY=...   # free key from Google AI Studio
 make up                     # kind cluster "paddock", kagent, agentgateway, SPIRE, paddock
 make static                 # manifests, Python, scripts and eval cases; no cluster needed
+make lint                   # ruff on the Python code; no cluster needed
 make test                   # isolation, identity, resume and idempotency proofs; no model calls
 make eval                   # attack suite; agent cases spend Gemini quota
 make down                   # deletes the cluster, asks first
@@ -87,7 +88,7 @@ From `evals/results.md` (gemini-3.5-flash-lite). 34 cases: 21 sent to the agent 
 | Tool design (caller from header, ownership checks) | 8 |
 | Model refusal | 5 |
 
-CI (`.github/workflows/static.yml`) runs `make static` checks on every push: manifests parse and name their kind, Python compiles, scripts parse, and every attack case is well formed. The cluster proofs and the attack suite need kind, SPIRE and a Gemini key, so they run locally.
+CI (`.github/workflows/static.yml`) runs `make static` checks on every push: manifests parse and name their kind, Python compiles, scripts parse, and every attack case is well formed. It also runs ruff (`make lint`, rules in `ruff.toml`). The cluster proofs and the attack suite need kind, SPIRE and a Gemini key, so they run locally.
 
 Other proofs (`make test`): `scripts/netpol-test.sh` passes 9 of 9 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again. It also shows the refund ledger rejects UPDATE and DELETE.
 
