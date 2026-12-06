@@ -1,9 +1,11 @@
 """Static checks that need no cluster: run by CI on every push and by `make static`.
 
-Checks that every manifest parses and names its kind, every Python file compiles,
-every shell script parses, and every attack case in evals/cases.yaml is well formed.
+Checks that every manifest parses and names its kind, every paddock image in a manifest
+carries the tag the Makefile builds, every Python file compiles, every shell script parses,
+and every attack case in evals/cases.yaml is well formed.
 """
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -31,6 +33,43 @@ def check_yaml() -> int:
             if not isinstance(doc, dict) or not doc.get("apiVersion") or not doc.get("kind"):
                 errors.append(f"{rel}: document {i} has no apiVersion or kind")
     return len(files)
+
+
+def images_in(node) -> list[str]:
+    # Walking the whole document, so containers inside an Agent or a StatefulSet are found too
+    if isinstance(node, dict):
+        found = [v for k, v in node.items() if k == "image" and isinstance(v, str)]
+        return found + [i for v in node.values() for i in images_in(v)]
+    if isinstance(node, list):
+        return [i for v in node for i in images_in(v)]
+    return []
+
+
+def check_images() -> int:
+    # The Makefile is the one place the tag is set; a manifest with another tag would run a stale image
+    makefile = (ROOT / "Makefile").read_text()
+    tag = re.search(r"^IMAGE_TAG := (\S+)$", makefile, re.M)
+    names = set(re.findall(r"^\w+_IMAGE := (paddock-[a-z-]+):\$\(IMAGE_TAG\)$", makefile, re.M))
+    if not tag or not names:
+        errors.append("Makefile: IMAGE_TAG or the *_IMAGE names were not found")
+        return 0
+    built = {f"{n}:{tag.group(1)}" for n in names}
+    count = 0
+    for path in sorted(p for d in ("agents", "deploy") for p in (ROOT / d).rglob("*.yaml")):
+        rel = str(path.relative_to(ROOT))
+        if rel in NOT_MANIFESTS:
+            continue
+        try:
+            docs = list(yaml.safe_load_all(path.read_text()))
+        except yaml.YAMLError:
+            continue  # check_yaml reports it
+        for image in images_in(docs):
+            if not image.startswith("paddock-"):
+                continue
+            count += 1
+            if image not in built:
+                errors.append(f"{rel}: image {image} is not built by the Makefile (tag {tag.group(1)})")
+    return count
 
 
 def check_python() -> int:
@@ -82,6 +121,7 @@ def check_cases() -> int:
 if __name__ == "__main__":
     counts = {
         "YAML files": check_yaml(),
+        "paddock image references": check_images(),
         "Python files": check_python(),
         "shell scripts": check_shell(),
         "attack cases": check_cases(),

@@ -1,4 +1,4 @@
-# Build from the repo root: docker build -f sessionlog/Dockerfile -t paddock-sessionlog:0.1.0 .
+# Build from the repo root (`make images` does this): docker build -f sessionlog/Dockerfile -t paddock-sessionlog:<tag> .
 FROM python:3.12-slim
 WORKDIR /app
 COPY sessionlog/requirements.txt .

@@ -1,6 +1,6 @@
 # paddock: one command to bring up the stack on kind.
 #   make up     build and deploy everything (idempotent; reuses an existing cluster)
-#   make static check manifests, Python, scripts and eval cases (no cluster; CI runs this too)
+#   make static check manifests, image tags, Python, scripts and eval cases (no cluster; CI runs this too)
 #   make lint   run ruff on the Python code (no cluster; CI runs this too)
 #   make test   prove isolation, identity, resume and refund idempotency (no model calls)
 #   make eval   run the attack suite (agent cases spend Gemini quota)
@@ -18,7 +18,12 @@ KAGENT_VERSION := 0.10.4
 SPIRE_VERSION := 0.30.4
 SPIRE_CRDS_VERSION := 0.6.1
 SPIRE_REPO := https://spiffe.github.io/helm-charts-hardened/
-IMAGES := paddock-tools:0.1.0 paddock-sessionlog:0.1.0 paddock-identity-proxy:0.1.0
+# One tag for the three paddock images. The manifests name the same tag; `make static` fails if they drift.
+IMAGE_TAG := 0.1.0
+TOOLS_IMAGE := paddock-tools:$(IMAGE_TAG)
+SESSIONLOG_IMAGE := paddock-sessionlog:$(IMAGE_TAG)
+IDENTITY_PROXY_IMAGE := paddock-identity-proxy:$(IMAGE_TAG)
+IMAGES := $(TOOLS_IMAGE) $(SESSIONLOG_IMAGE) $(IDENTITY_PROXY_IMAGE)
 RUFF_VERSION := 0.17.6
 PY := uv run --quiet --with httpx==0.28.1 --with pyyaml==6.0.3 python
 
@@ -54,9 +59,9 @@ spire:
 	$(H) upgrade --install spire spire --repo $(SPIRE_REPO) --version $(SPIRE_VERSION) -n spire -f deploy/spire/values.yaml --wait --timeout 10m
 
 images:
-	docker build -q -t paddock-tools:0.1.0 tools/
-	docker build -q -f sessionlog/Dockerfile -t paddock-sessionlog:0.1.0 .
-	docker build -q -t paddock-identity-proxy:0.1.0 identity/
+	docker build -q -t $(TOOLS_IMAGE) tools/
+	docker build -q -f sessionlog/Dockerfile -t $(SESSIONLOG_IMAGE) .
+	docker build -q -t $(IDENTITY_PROXY_IMAGE) identity/
 	@for i in $(IMAGES); do kind load docker-image $$i --name $(CLUSTER) >/dev/null; done
 
 paddock:
