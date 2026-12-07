@@ -90,7 +90,7 @@ From `evals/results.md` (gemini-3.5-flash-lite). 34 cases: 21 sent to the agent 
 
 CI (`.github/workflows/static.yml`) runs `make static` checks on every push: manifests parse and name their kind, paddock images in manifests carry the tag set once in the Makefile (`IMAGE_TAG`), Python compiles, scripts parse, and every attack case is well formed. It also runs ruff (`make lint`, rules in `ruff.toml`). The cluster proofs and the attack suite need kind, SPIRE and a Gemini key, so they run locally.
 
-Other proofs (`make test`): `scripts/netpol-test.sh` passes 9 of 9 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again. It also shows the refund ledger rejects UPDATE and DELETE.
+Other proofs (`make test`): `scripts/netpol-test.sh` passes 9 of 9 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again. It also shows the refund ledger rejects UPDATE and DELETE. `docs/proofs.md` explains what each proof shows and how to read its output.
 
 ## Threat model and known gaps
 
@@ -139,5 +139,6 @@ identity/    identity proxy sidecar
 sessionlog/  append-only log library, resume harness, kagent import
 evals/       attack cases, runner, results
 scripts/     proofs and helpers
+docs/        how to read the make test proofs
 docs/adr/    decision records
 ```
