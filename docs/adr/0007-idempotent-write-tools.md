@@ -12,6 +12,8 @@ The harness builds the key as `<session_id>:<step>`. Both parts come from the lo
 
 The table lives in the existing session log Postgres. It is durable, already deployed, and already append-only by trigger. The tool server joins as a session log client with its own login, `paddock_tools`. That login has SELECT and INSERT on `refunds` and nothing else. The harness login has no access to `refunds`. Keys are scoped by caller, so one customer's key cannot collide with another's.
 
+`delete_account` follows the same pattern (added 2026-12-08). It takes a required `idempotency_key` and records each request in an `account_deletions` table with the same primary key, the same append-only trigger and the same grants. A replayed key returns the stored result. The tool policy is unchanged: no identity may call `delete_account` through the gateway. The test calls it from inside the tool server pod, on loopback, so no allow rule was added to test it.
+
 ## Consequences
 - A crashed harness can retry any step. A refund runs at most once per key (`scripts/idempotency-test.sh`, `scripts/resume-demo.sh`).
 - The ledger rejects UPDATE and DELETE, even from the superuser. The test checks this too. The guard names the table in its error.

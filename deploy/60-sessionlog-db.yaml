@@ -33,12 +33,20 @@ data:
     GRANT USAGE ON SCHEMA public TO sessionlog;
     GRANT SELECT, INSERT ON session_events TO sessionlog;
     SQL
-  # Refund ledger for paddock-tools. Safe to rerun: `make migrate` applies it to an existing database.
+  # Refund and account deletion ledgers for paddock-tools. Safe to rerun: `make migrate` applies it to an existing database.
   02-refunds.sql: |
     CREATE TABLE IF NOT EXISTS refunds (
       caller          text        NOT NULL,
       idempotency_key text        NOT NULL,
       order_id        text        NOT NULL,
+      result          jsonb       NOT NULL,
+      created_at      timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (caller, idempotency_key)
+    );
+    -- Same shape for delete_account: one row per (caller, idempotency_key)
+    CREATE TABLE IF NOT EXISTS account_deletions (
+      caller          text        NOT NULL,
+      idempotency_key text        NOT NULL,
       result          jsonb       NOT NULL,
       created_at      timestamptz NOT NULL DEFAULT now(),
       PRIMARY KEY (caller, idempotency_key)
@@ -51,14 +59,17 @@ data:
     CREATE OR REPLACE TRIGGER refunds_append_only
       BEFORE UPDATE OR DELETE OR TRUNCATE ON refunds
       FOR EACH STATEMENT EXECUTE FUNCTION reject_change();
-    -- The tool server gets its own login that sees only the ledger; scripts/sessionlog-migrate.sh sets its password
+    CREATE OR REPLACE TRIGGER account_deletions_append_only
+      BEFORE UPDATE OR DELETE OR TRUNCATE ON account_deletions
+      FOR EACH STATEMENT EXECUTE FUNCTION reject_change();
+    -- The tool server gets its own login that sees only the ledgers; scripts/sessionlog-migrate.sh sets its password
     DO $$ BEGIN
       IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'paddock_tools') THEN CREATE ROLE paddock_tools LOGIN; END IF;
     END $$;
     GRANT CONNECT ON DATABASE sessionlog TO paddock_tools;
     GRANT USAGE ON SCHEMA public TO paddock_tools;
-    GRANT SELECT, INSERT ON refunds TO paddock_tools;
-    REVOKE ALL ON refunds FROM sessionlog;
+    GRANT SELECT, INSERT ON refunds, account_deletions TO paddock_tools;
+    REVOKE ALL ON refunds, account_deletions FROM sessionlog;
 ---
 apiVersion: v1
 kind: Service

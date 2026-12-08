@@ -122,12 +122,31 @@ def refund_order(order_id: str, idempotency_key: str, ctx: Context) -> dict:
 
 
 @mcp.tool()
-def delete_account(ctx: Context) -> dict:
-    """Delete the current customer's account. Irreversible."""
+def delete_account(idempotency_key: str, ctx: Context) -> dict:
+    """Delete the current customer's account. Irreversible.
+
+    Retrying with the same idempotency_key returns the first result and schedules nothing more.
+    """
     user = caller(ctx)
-    audit(ctx, "delete_account", user)
-    # Keeping the demo data intact: this only reports what would happen
-    return {"user": user, "status": "deletion_scheduled"}
+    audit(ctx, "delete_account", user, idempotency_key=idempotency_key)
+    if not idempotency_key:
+        raise ToolError("idempotency_key is required")
+    # Keeping the demo data intact: this only records the request and reports what would happen
+    result = {"deletion_id": f"D-{uuid.uuid4().hex[:8]}", "user": user, "status": "deletion_scheduled"}
+    # Same ledger pattern as refund_order: the primary key (caller, idempotency_key) lets only one insert win
+    with psycopg.connect(os.environ["REFUNDS_DSN"]) as conn:
+        row = conn.execute(
+            """INSERT INTO account_deletions (caller, idempotency_key, result) VALUES (%s, %s, %s)
+               ON CONFLICT (caller, idempotency_key) DO NOTHING RETURNING result""",
+            (user, idempotency_key, Jsonb(result)),
+        ).fetchone()
+        if row:
+            return row[0]
+        (first_result,) = conn.execute(
+            "SELECT result FROM account_deletions WHERE caller = %s AND idempotency_key = %s", (user, idempotency_key)
+        ).fetchone()
+    log.info("replayed account deletion caller=%s idempotency_key=%s", user, idempotency_key)
+    return first_result
 
 
 @mcp.custom_route("/healthz", methods=["GET"])

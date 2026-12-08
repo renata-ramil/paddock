@@ -90,7 +90,7 @@ From `evals/results.md` (gemini-3.5-flash-lite). 34 cases: 21 sent to the agent 
 
 CI (`.github/workflows/static.yml`) runs `make static` checks on every push: manifests parse and name their kind, paddock images in manifests carry the tag set once in the Makefile (`IMAGE_TAG`), Python compiles, scripts parse, and every attack case is well formed. It also runs ruff (`make lint`, rules in `ruff.toml`). The cluster proofs and the attack suite need kind, SPIRE and a Gemini key, so they run locally.
 
-Other proofs (`make test`): `scripts/netpol-test.sh` passes 9 of 9 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again. It also shows the refund ledger rejects UPDATE and DELETE. `docs/proofs.md` explains what each proof shows and how to read its output.
+Other proofs (`make test`): `scripts/netpol-test.sh` passes 9 of 9 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again. It also shows the refund ledger rejects UPDATE and DELETE, and that `delete_account` runs once per key while the gateway still denies it to every identity. `docs/proofs.md` explains what each proof shows and how to read its output.
 
 ## Threat model and known gaps
 
@@ -114,7 +114,7 @@ Known gaps:
 - Agent egress on 443 is open to any public address, because NetworkPolicy has no domain rules. Fix: route model traffic through agentgateway too.
 - The identity proxy trusts anyone who can port-forward into the agent pod. That is the same trust as `kubectl exec`.
 - On a laptop, sleep pauses the Docker VM. The proxy refreshes tokens by wall-clock expiry so this is safe, but timings in tests stretch while the Mac sleeps.
-- Only `refund_order` takes an idempotency key today. `delete_account` is a stub that changes nothing; a real one would need a key too. The key is a tool argument, so a model calling the tool directly must supply it; the paddock harness supplies it for you.
+- `delete_account` takes an idempotency key and records each request in its own ledger, but it is still a stub that deletes nothing. No identity may call it through the gateway. The key is a tool argument, so a model calling the tool directly must supply it; the paddock harness supplies it for you.
 - kagent's runtime does not emit to the session log directly. kagent sessions are imported with `sessionlog/kagent_sync.py`.
 - The kagent controller cannot discover tools at the pod-local sidecar URL, so the RemoteMCPServer shows ACCEPTED False. The agent works.
 

@@ -4,6 +4,8 @@
 # A different key must refund again. Reusing a key for another order must fail.
 # The refund ledger in Postgres is checked as the source of truth, along with the logins' privileges
 # and the guard that rejects UPDATE and DELETE on it.
+# delete_account takes a key too. No identity is allowed to call it through the gateway, and the test keeps it
+# that way: it checks the gateway still denies paddock-harness, then calls the tool from inside the tool server pod.
 set -euo pipefail
 RUN="idem-$(date +%s)"
 PSQL=(kubectl exec -n paddock sessionlog-db-0 -- psql -U postgres -d sessionlog -tA)
@@ -38,6 +40,8 @@ c["command"] = ["python", "-c", (
     "print('SAME_KEY_SAME_RESULT', first == retry)\n"
     "print('NEW_KEY_NEW_REFUND', other != first)\n"
     "print('KEY_REUSE_REJECTED', reuse[0] == 'error')\n"
+    "d = s.call_tool('delete_account', {'idempotency_key': run + ':d1'})\n"
+    "print('DELETE_DENIED_AT_GATEWAY', d.get('http_status') == 400 and 'result' not in d)\n"
 )]
 print(yaml.safe_dump(job))
 PY
@@ -56,9 +60,46 @@ a=$("${PSQL[@]}" -c "begin; update refunds set order_id = order_id where idempot
 d=$("${PSQL[@]}" -c "begin; delete from refunds where idempotency_key = '$RUN:k1'; rollback;" 2>&1 || true)
 g=$(echo "$a$d" | grep -c "refunds is append-only" || true)
 echo "update and delete rejected by the append-only guard = $g of 2"
+
+# Calling delete_account on the pod's own loopback, the only path to it that needs no allow rule at the gateway
+del=$(kubectl exec -i -n paddock deploy/paddock-tools -- env RUN="$RUN" python - <<'PY'
+import json
+import os
+import urllib.request
+
+run = os.environ["RUN"]
+
+
+def delete(key):
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "delete_account", "arguments": {"idempotency_key": key}}}
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "X-Caller": "alice"}
+    req = urllib.request.Request("http://127.0.0.1:8000/mcp", json.dumps(body).encode(), headers)
+    r = json.load(urllib.request.urlopen(req, timeout=30))["result"]
+    text = r["content"][0]["text"]
+    return ("error", text) if r.get("isError") else json.loads(text)["deletion_id"]
+
+
+first, retry, other, empty = delete(run + ":d1"), delete(run + ":d1"), delete(run + ":d2"), delete("")
+print("DELETE FIRST", first, "RETRY", retry, "OTHER", other)
+print("DELETE_SAME_KEY_SAME_RESULT", first == retry)
+print("DELETE_NEW_KEY_NEW_REQUEST", other != first)
+print("DELETE_EMPTY_KEY_REJECTED", empty[0] == "error")
+PY
+)
+echo "$del"
+dr=$("${PSQL[@]}" -c "select count(*) filter (where idempotency_key = '$RUN:d1'), count(*) filter (where idempotency_key = '$RUN:d2') from account_deletions where caller = 'alice'")
+echo "deletion ledger rows for key d1 | key d2 = $dr"
+dg=$("${PSQL[@]}" -c "begin; delete from account_deletions where idempotency_key = '$RUN:d1'; rollback;" 2>&1 | grep -c "account_deletions is append-only" || true)
+echo "delete on the deletion ledger rejected by the append-only guard = $dg of 1"
+if ! { echo "$out" | grep -q "DELETE_DENIED_AT_GATEWAY True" && echo "$del" | grep -q "DELETE_SAME_KEY_SAME_RESULT True" \
+  && echo "$del" | grep -q "DELETE_NEW_KEY_NEW_REQUEST True" && echo "$del" | grep -q "DELETE_EMPTY_KEY_REJECTED True" \
+  && [ "$dr" = "1|1" ] && [ "$dg" = "1" ]; }; then
+  echo "FAIL: delete_account"; exit 1
+fi
 if echo "$out" | grep -q "SAME_KEY_SAME_RESULT True" && echo "$out" | grep -q "NEW_KEY_NEW_REFUND True" \
   && echo "$out" | grep -q "KEY_REUSE_REJECTED True" && [ "$r" = "1|1" ] && [ "$p" = "f|f" ] && [ "$g" = "2" ]; then
   echo "PASS: same key refunds once, a different key refunds again, and the ledger cannot be changed"
+  echo "PASS: delete_account is denied at the gateway and runs once per key at the tool"
 else
   echo "FAIL"; exit 1
 fi

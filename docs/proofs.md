@@ -9,7 +9,7 @@ Each script ends with a `PASS` line or exits non-zero. Make stops at the first f
 | `scripts/netpol-test.sh` | NetworkPolicies allow only the paths in the architecture diagram | 9 rows, all `PASS` |
 | `scripts/identity-test.sh` | The gateway allowlist keys on the SPIFFE ID | `PASS: a valid SVID for the wrong identity gets no tools` |
 | `scripts/resume-demo.sh` | A killed harness resumes from the log and refunds once | `PASS: resumed from the log after the pod was killed` |
-| `scripts/idempotency-test.sh` | A refund runs once per key and the ledger cannot be changed | `PASS: same key refunds once, a different key refunds again, and the ledger cannot be changed` |
+| `scripts/idempotency-test.sh` | A refund runs once per key and the ledger cannot be changed. `delete_account` runs once per key and stays denied at the gateway | Two `PASS` lines, one for refunds and one for `delete_account` |
 
 The scripts use the current kubectl context. `make up` sets it to `kind-paddock`.
 
@@ -98,10 +98,18 @@ FIRST R-2c4a3123 RETRY R-2c4a3123 OTHER R-21ba89af
 SAME_KEY_SAME_RESULT True
 NEW_KEY_NEW_REFUND True
 KEY_REUSE_REJECTED True
+DELETE_DENIED_AT_GATEWAY True
 ledger rows for key k1 | key k2 = 1|1
 tools can read session_events | harness can read refunds = f|f
 update and delete rejected by the append-only guard = 2 of 2
+DELETE FIRST D-7da1356e RETRY D-7da1356e OTHER D-b73637cf
+DELETE_SAME_KEY_SAME_RESULT True
+DELETE_NEW_KEY_NEW_REQUEST True
+DELETE_EMPTY_KEY_REJECTED True
+deletion ledger rows for key d1 | key d2 = 1|1
+delete on the deletion ledger rejected by the append-only guard = 1 of 1
 PASS: same key refunds once, a different key refunds again, and the ledger cannot be changed
+PASS: delete_account is denied at the gateway and runs once per key at the tool
 ```
 
 How to read it:
@@ -112,6 +120,9 @@ How to read it:
 - `ledger rows ... = 1|1` is the source of truth. Two calls with `k1` left one row. The tool's answers above match what is stored.
 - `f|f` is least privilege, and both must be false. The tool server login cannot read the session log. The harness login cannot read the refund ledger.
 - `2 of 2` means an UPDATE and a DELETE on the ledger, run as the Postgres superuser, were both rejected by the append-only guard. Both run inside a transaction that is rolled back, so the test changes nothing even if the guard were missing.
+- `DELETE_DENIED_AT_GATEWAY True` means `paddock-harness` asked the gateway for `delete_account` and was refused. No identity has that tool in `deploy/40-tool-policy.yaml`, and the test does not add one.
+- The `DELETE` lines come from a second probe. It runs inside the tool server pod and calls `delete_account` on loopback, which is the only way to reach the tool without an allow rule. Same key, same `deletion_id`. A new key is a new request. An empty key is an error.
+- `deletion ledger rows ... = 1|1` and `1 of 1` are the same checks as for refunds, on the `account_deletions` table.
 
 ## When a proof fails
 
