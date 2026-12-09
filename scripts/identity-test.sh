@@ -4,7 +4,7 @@
 # spiffe://paddock.local/ns/kagent/sa/default. It claims X-Agent-Id: support-agent. It must see no tools.
 set -euo pipefail
 kubectl delete job identity-test -n kagent --ignore-not-found >/dev/null
-python3 - <<'PY' | kubectl apply -f - >/dev/null
+uv run --quiet --no-project --with pyyaml==6.0.3 python - <<'PY' | kubectl apply -f - >/dev/null
 import yaml
 docs = list(yaml.safe_load_all(open("deploy/70-harness-demo.yaml")))
 job = next(d for d in docs if d["kind"] == "Job")

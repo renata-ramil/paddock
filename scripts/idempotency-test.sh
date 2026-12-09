@@ -11,7 +11,7 @@ RUN="idem-$(date +%s)"
 PSQL=(kubectl exec -n paddock sessionlog-db-0 -- psql -U postgres -d sessionlog -tA)
 
 kubectl delete job idempotency-test -n kagent --ignore-not-found >/dev/null
-RUN="$RUN" python3 - <<'PY' | kubectl apply -f - >/dev/null
+RUN="$RUN" uv run --quiet --no-project --with pyyaml==6.0.3 python - <<'PY' | kubectl apply -f - >/dev/null
 import os
 import yaml
 docs = list(yaml.safe_load_all(open("deploy/70-harness-demo.yaml")))

@@ -13,6 +13,8 @@ Each script ends with a `PASS` line or exits non-zero. Make stops at the first f
 
 The scripts use the current kubectl context. `make up` sets it to `kind-paddock`.
 
+Two scripts build their Job manifest with Python and PyYAML. They run it through `uv` with a pinned PyYAML, so the proofs do not depend on what the system Python has installed.
+
 ## 1. Network isolation (`netpol-test.sh`)
 
 Two throwaway curl pods try nine connections. `np-outsider` runs in `default` with no labels. `np-agent` runs in `kagent` with the `paddock.dev/agent` label, so it gets the same network rules as a real agent.
