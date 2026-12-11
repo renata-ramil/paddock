@@ -36,6 +36,7 @@ How to read a row:
 - The number in brackets is the HTTP status curl saw. `000` means no connection was made within 5 seconds. That is what a NetworkPolicy drop looks like.
 - Any real status means the packets got through. The test is about the network, not the answer. `401` from the gateway is correct here, because the curl pod sends no JWT-SVID. `404` from the model API is correct too, because the request has no path or key.
 - `PASS` means the result matched the `expect` column. A `FAIL` on a `blocked` row means a path is open that should not be.
+- `got error` means the probe pod did not answer, so curl never ran. That row fails whatever it expected, because a dead pod proves nothing about the network.
 
 What the rows show together: an unlabeled pod reaches nothing. An agent pod reaches the gateway, the controller and public 443. It cannot skip the gateway to reach the tool server, and it cannot reach the Kubernetes API, kagent's own tool server or plain HTTP on the internet.
 
