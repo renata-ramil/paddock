@@ -27,7 +27,7 @@ IMAGES := $(TOOLS_IMAGE) $(SESSIONLOG_IMAGE) $(IDENTITY_PROXY_IMAGE)
 RUFF_VERSION := 0.17.6
 PY := uv run --quiet --with httpx==0.28.1 --with pyyaml==6.0.3 python
 
-.PHONY: up check cluster kagent gateway spire images paddock wait migrate static lint test eval down
+.PHONY: up check cluster context kagent gateway spire images paddock wait migrate static lint test eval down
 
 up: check cluster kagent gateway spire images paddock wait migrate
 	@echo "paddock is up on $(CTX). Next: make test, then make eval."
@@ -41,6 +41,11 @@ check:
 cluster:
 	@kind get clusters 2>/dev/null | grep -qx $(CLUSTER) || kind create cluster --name $(CLUSTER)
 	@kubectl config use-context $(CTX) >/dev/null
+
+# The scripts use the current kubectl context. Stopping here keeps them off any other cluster.
+context:
+	@cur=$$(kubectl config current-context 2>/dev/null || true); [ "$$cur" = "$(CTX)" ] || \
+	  { echo "kubectl context is '$$cur', expected $(CTX). Run: kubectl config use-context $(CTX)"; exit 1; }
 
 # Installing kagent only on a cluster without it; an existing install is left as it is
 kagent:
@@ -79,7 +84,7 @@ wait:
 	$(K) rollout status deploy/support-agent -n kagent --timeout=300s
 
 # Applying the refund ledger schema; init scripts run only on a new database, so this covers existing ones
-migrate:
+migrate: context
 	scripts/sessionlog-migrate.sh
 
 # Checking files without a cluster; the same script runs in CI (.github/workflows/static.yml)
@@ -90,15 +95,15 @@ static:
 lint:
 	uvx ruff@$(RUFF_VERSION) check .
 
-# Scripts use the current kubectl context, which `make up` sets to this cluster
-test:
+# Scripts use the current kubectl context; `make up` sets it and the context target checks it first
+test: context
 	scripts/netpol-test.sh
 	scripts/identity-test.sh
 	scripts/resume-demo.sh
 	scripts/idempotency-test.sh
 
 # Agent cases spend Gemini quota; the runner stops on HTTP 429 and resumes on the next run
-eval:
+eval: context
 	@pkill -f 'kubectl port-forward' || true
 	scripts/port-forward.sh
 	$(PY) evals/run_evals.py --resume

@@ -11,7 +11,7 @@ Each script ends with a `PASS` line or exits non-zero. Make stops at the first f
 | `scripts/resume-demo.sh` | A killed harness resumes from the log and refunds once | `PASS: resumed from the log after the pod was killed` |
 | `scripts/idempotency-test.sh` | A refund runs once per key and the ledger cannot be changed. `delete_account` runs once per key and stays denied at the gateway | Two `PASS` lines, one for refunds and one for `delete_account` |
 
-The scripts use the current kubectl context. `make up` sets it to `kind-paddock`.
+The scripts use the current kubectl context. `make up` sets it to `kind-paddock`. `make test` checks the context first and stops if it points at another cluster, so the proofs never create pods or Jobs anywhere else.
 
 Two scripts build their Job manifest with Python and PyYAML. They run it through `uv` with a pinned PyYAML, so the proofs do not depend on what the system Python has installed.
 
