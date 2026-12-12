@@ -92,6 +92,8 @@ The summary line is the check. `2|3|3|1|1` means two wakes, three tool results, 
 
 The pod is killed at step 0, a read. The retry of a write is proven directly in the next script.
 
+If no `tool_call` appears within 120 seconds, the script prints `FAIL: no tool_call logged` with the harness pods and exits. That means the harness never started or could not reach the session log, not that resume is broken.
+
 ## 4. Idempotency (`idempotency-test.sh`)
 
 A Job runs as `paddock-harness`, the identity allowed to call `refund_order`. It makes four calls for caller `alice`: order A-1001 with key `k1`, the same again, A-1001 with key `k2`, then A-1002 with key `k1`. The script then checks Postgres directly.

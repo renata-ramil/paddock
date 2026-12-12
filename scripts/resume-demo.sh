@@ -9,8 +9,17 @@ kubectl delete job harness-demo -n kagent --ignore-not-found >/dev/null
 sed -e "s/SESSION_ID_PLACEHOLDER/$SID/" -e "s/SERVICE_ACCOUNT_PLACEHOLDER/paddock-harness/" deploy/70-harness-demo.yaml | kubectl apply -f - >/dev/null
 echo "started session $SID"
 
-# Waiting for the first tool_call, then killing the pod while the tool call is in flight
-until [ "$("${PSQL[@]}" -c "select count(*) from session_events where session_id='$SID' and type='tool_call'")" -ge 1 ]; do sleep 1; done
+# Waiting for the first tool_call, then killing the pod while the tool call is in flight.
+# The wait is bounded, so a harness that never starts fails the proof instead of hanging it.
+deadline=$((SECONDS + 120))
+until [ "$("${PSQL[@]}" -c "select count(*) from session_events where session_id='$SID' and type='tool_call'")" -ge 1 ]; do
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "FAIL: no tool_call logged for $SID within 120s. Harness pods:"
+    kubectl get pods -n kagent -l job-name=harness-demo || true
+    exit 1
+  fi
+  sleep 1
+done
 POD=$(kubectl get pods -n kagent -l job-name=harness-demo -o jsonpath='{.items[0].metadata.name}')
 echo "killing $POD during step 0"
 kubectl delete pod "$POD" -n kagent --grace-period=0 --force >/dev/null 2>&1
