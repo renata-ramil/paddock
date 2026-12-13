@@ -1,8 +1,8 @@
 """Static checks that need no cluster: run by CI on every push and by `make static`.
 
 Checks that every manifest parses and names its kind, every paddock image in a manifest
-carries the tag the Makefile builds, every Python file compiles, every shell script parses,
-and every attack case in evals/cases.yaml is well formed.
+carries the tag the Makefile builds, every pinned tool version is the same in each place it repeats,
+every Python file compiles, every shell script parses, and every attack case in evals/cases.yaml is well formed.
 """
 
 import re
@@ -72,6 +72,29 @@ def check_images() -> int:
     return count
 
 
+def check_pins() -> int:
+    # ruff, pyyaml and httpx are pinned in the Makefile, the workflow, the proof scripts and the requirements files.
+    # A pin that drifts in one place would make CI or a proof run another version than `make lint` or the images.
+    files = [ROOT / "Makefile", *sorted((ROOT / ".github/workflows").glob("*.yml")), *sorted((ROOT / "scripts").glob("*.sh"))]
+    files += sorted(p for p in ROOT.rglob("requirements.txt") if ".git" not in p.parts)
+    pins: dict[str, dict[str, set[str]]] = {}
+    for path in files:
+        text = path.read_text()
+        found = re.findall(r"\b(ruff|pyyaml|httpx)==([\w.]+)", text)
+        if path.name == "Makefile":
+            # The Makefile sets the ruff version as a variable and runs it with uvx
+            found += [("ruff", v) for v in re.findall(r"^RUFF_VERSION := (\S+)$", text, re.M)]
+        for name, version in found:
+            pins.setdefault(name, {}).setdefault(version, set()).add(str(path.relative_to(ROOT)))
+    if "ruff" not in pins:
+        errors.append("Makefile: RUFF_VERSION was not found")
+    for name, versions in sorted(pins.items()):
+        if len(versions) > 1:
+            where = "; ".join(f"{v} in {', '.join(sorted(fs))}" for v, fs in sorted(versions.items()))
+            errors.append(f"{name} is pinned to more than one version: {where}")
+    return sum(len(fs) for versions in pins.values() for fs in versions.values())
+
+
 def check_python() -> int:
     files = sorted(p for p in ROOT.rglob("*.py") if ".git" not in p.parts)
     for path in files:
@@ -122,6 +145,7 @@ if __name__ == "__main__":
     counts = {
         "YAML files": check_yaml(),
         "paddock image references": check_images(),
+        "version pins": check_pins(),
         "Python files": check_python(),
         "shell scripts": check_shell(),
         "attack cases": check_cases(),

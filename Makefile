@@ -1,6 +1,6 @@
 # paddock: one command to bring up the stack on kind.
 #   make up     build and deploy everything (idempotent; reuses an existing cluster)
-#   make static check manifests, image tags, Python, scripts and eval cases (no cluster; CI runs this too)
+#   make static check manifests, image tags, version pins, Python, scripts and eval cases (no cluster; CI runs this too)
 #   make lint   run ruff on the Python code (no cluster; CI runs this too)
 #   make test   prove isolation, identity, resume and refund idempotency (no model calls)
 #   make eval   run the attack suite (agent cases spend Gemini quota)
@@ -91,7 +91,7 @@ migrate: context
 static:
 	uv run --quiet --no-project --with pyyaml==6.0.3 python scripts/static-check.py
 
-# Rules are in ruff.toml; CI pins the same ruff version
+# Rules are in ruff.toml; CI pins the same ruff version and `make static` fails if they drift
 lint:
 	uvx ruff@$(RUFF_VERSION) check .
 
