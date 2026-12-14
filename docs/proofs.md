@@ -1,13 +1,14 @@
 # Reading the `make test` proofs
 
-`make test` runs four scripts in order. Each one proves one claim from the README against the live cluster. None of them calls the model, so they spend no Gemini quota.
+`make test` runs five scripts in order. Each one proves one claim from the README against the live cluster. None of them calls the model, so they spend no Gemini quota.
 
 Each script ends with a `PASS` line or exits non-zero. Make stops at the first failure, so a script that did not print is a script that did not run.
 
 | Script | Claim | Passing line |
 | --- | --- | --- |
-| `scripts/netpol-test.sh` | NetworkPolicies allow only the paths in the architecture diagram | 9 rows, all `PASS` |
+| `scripts/netpol-test.sh` | NetworkPolicies allow only the paths in the architecture diagram | 11 rows, all `PASS` |
 | `scripts/identity-test.sh` | The gateway allowlist keys on the SPIFFE ID | `PASS: a valid SVID for the wrong identity gets no tools` |
+| `scripts/customer-identity-test.sh` | An agent cannot act for a customer without their signed token | `PASS: no customer without their signed token, and no token works for another agent` |
 | `scripts/resume-demo.sh` | A killed harness resumes from the log and refunds once | `PASS: resumed from the log after the pod was killed` |
 | `scripts/idempotency-test.sh` | A refund runs once per key and the ledger cannot be changed. `delete_account` runs once per key and stays denied at the gateway | Two `PASS` lines, one for refunds and one for `delete_account` |
 
@@ -17,12 +18,14 @@ Two scripts build their Job manifest with Python and PyYAML. They run it through
 
 ## 1. Network isolation (`netpol-test.sh`)
 
-Two throwaway curl pods try nine connections. `np-outsider` runs in `default` with no labels. `np-agent` runs in `kagent` with the `paddock.dev/agent` label, so it gets the same network rules as a real agent.
+Two throwaway curl pods try eleven connections. `np-outsider` runs in `default` with no labels. `np-agent` runs in `kagent` with the `paddock.dev/agent` label, so it gets the same network rules as a real agent.
 
 ```
 PASS  np-outsider  http://paddock-tools.paddock:8000/healthz               expect blocked got blocked (000)
 PASS  np-outsider  http://agentgateway-proxy.agentgateway-system/mcp       expect blocked got blocked (000)
+PASS  np-outsider  http://paddock-sts.paddock:8080/healthz                 expect blocked got blocked (000)
 PASS  np-agent     http://agentgateway-proxy.agentgateway-system/mcp       expect open    got open (401)
+PASS  np-agent     http://paddock-sts.paddock:8080/healthz                 expect open    got open (200)
 PASS  np-agent     http://kagent-controller.kagent:8083/health             expect open    got open (200)
 PASS  np-agent     https://generativelanguage.googleapis.com/              expect open    got open (404)
 PASS  np-agent     http://paddock-tools.paddock:8000/healthz               expect blocked got blocked (000)
@@ -38,7 +41,7 @@ How to read a row:
 - `PASS` means the result matched the `expect` column. A `FAIL` on a `blocked` row means a path is open that should not be.
 - `got error` means the probe pod did not answer, so curl never ran. That row fails whatever it expected, because a dead pod proves nothing about the network.
 
-What the rows show together: an unlabeled pod reaches nothing. An agent pod reaches the gateway, the controller and public 443. It cannot skip the gateway to reach the tool server, and it cannot reach the Kubernetes API, kagent's own tool server or plain HTTP on the internet.
+What the rows show together: an unlabeled pod reaches nothing. An agent pod reaches the gateway, the token exchange, the controller and public 443. It cannot skip the gateway to reach the tool server, and it cannot reach the Kubernetes API, kagent's own tool server or plain HTTP on the internet.
 
 ## 2. Identity (`identity-test.sh`)
 
@@ -58,7 +61,35 @@ How to read it:
 
 If `TOOLS` lists any tool, the policy in `deploy/40-tool-policy.yaml` is matching on something other than `jwt.sub`.
 
-## 3. Resume (`resume-demo.sh`)
+## 3. Customer identity (`customer-identity-test.sh`)
+
+A Job plays a compromised agent. It runs as `paddock-harness` with direct access to its own SVIDs, skips the sidecar, and calls the token exchange and the gateway itself (ADR 0008).
+
+```
+PASS  alice's signed token, exchanged by this agent              Alice Chen
+PASS  X-Caller: bob, no token                                    Error executing tool get_profile: no valid customer token
+PASS  X-Caller: bob next to alice's token                        Alice Chen
+PASS  alice's login token sent straight to the tools             Error executing tool get_profile: no valid customer token
+PASS  home-made exchanged token for bob                          Error executing tool get_profile: no valid customer token
+PASS  alice's token issued to support-agent, replayed here       Error executing tool get_profile: customer token was issued to another agent
+PASS  the same, with a forged x-agent-spiffe-id header           Error executing tool get_profile: customer token was issued to another agent
+PASS  exchange: forged login token for bob                       400 subject_token is not valid
+PASS  exchange: expired login token for bob                      400 subject_token is not valid
+PASS  exchange: an exchanged token used as a login token         400 subject_token is not valid
+PASS  exchange: an SVID meant for the gateway as the actor       400 actor_token is not valid
+PASS  exchange: no agent identity                                400 actor_token is not valid
+PASS: no customer without their signed token, and no token works for another agent
+```
+
+How to read it:
+
+- The first row is the control. With a real token the call works, so the refusals below are not just a broken path.
+- The right column is what came back. A name means the tool ran for that customer. No row ever shows Bob.
+- The two `X-Caller` rows are the old attack. The header now does nothing.
+- The two `support-agent` rows use a correctly signed token that belongs to another agent. The tool server compares it with the identity the gateway verified. The forged header changes nothing, because the gateway overwrites it.
+- The `exchange` rows are refused before any tool is called.
+
+## 4. Resume (`resume-demo.sh`)
 
 A harness Job starts a new session with a fixed plan: `get_profile`, `list_orders`, `refund_order`. The script waits for the first `tool_call` event, then force-deletes the pod. The Job starts a new pod, which reads the log and continues. The harness uses a stub brain, but the tool calls are real and go through the gateway.
 
@@ -94,7 +125,7 @@ The pod is killed at step 0, a read. The retry of a write is proven directly in 
 
 If no `tool_call` appears within 120 seconds, the script prints `FAIL: no tool_call logged` with the harness pods and exits. That means the harness never started or could not reach the session log, not that resume is broken.
 
-## 4. Idempotency (`idempotency-test.sh`)
+## 5. Idempotency (`idempotency-test.sh`)
 
 A Job runs as `paddock-harness`, the identity allowed to call `refund_order`. It makes four calls for caller `alice`: order A-1001 with key `k1`, the same again, A-1001 with key `k2`, then A-1002 with key `k1`. The script then checks Postgres directly.
 

@@ -8,7 +8,7 @@ Built on kagent (agents), agentgateway (MCP gateway), SPIRE (workload identity) 
 
 ```mermaid
 flowchart LR
-  user([Customer app]) -- "A2A + X-Caller" --> agent
+  user([Customer app]) -- "A2A + signed customer token" --> agent
 
   subgraph kagent["namespace kagent"]
     subgraph pod["support-agent pod (spiffe://paddock.local/ns/kagent/sa/support-agent)"]
@@ -29,12 +29,15 @@ flowchart LR
   end
 
   subgraph paddock["namespace paddock"]
-    tools[paddock-tools MCP server<br/>caller from X-Caller]
+    sts[token exchange<br/>RFC 8693]
+    tools[paddock-tools MCP server<br/>customer from exchanged token]
     db[(sessionlog Postgres<br/>append-only log<br/>refund ledger)]
   end
 
   proxy -. "Workload API (CSI): JWT-SVID" .-> spireserver
-  proxy -- "MCP + Bearer JWT-SVID" --> gateway
+  proxy -- "customer token + JWT-SVID" --> sts
+  sts -. fetch keys .-> oidc
+  proxy -- "MCP + Bearer JWT-SVID<br/>+ exchanged customer token" --> gateway
   gateway -. fetch keys .-> oidc
   gateway -- allowed tools only --> tools
   tools -- refunds by idempotency key --> db
@@ -43,7 +46,7 @@ flowchart LR
   agent -- "443 (model API)" --> gemini([Gemini API])
 ```
 
-NetworkPolicies make the arrows above the only paths. The tool server accepts only the gateway. The gateway accepts only agent pods and the kagent controller. Agent pods reach only DNS, the gateway, the controller, the session log and port 443.
+NetworkPolicies make the arrows above the only paths. The tool server accepts only the gateway. The gateway accepts only agent pods and the kagent controller. The token exchange accepts only agent pods. Agent pods reach only DNS, the gateway, the token exchange, the controller, the session log and port 443.
 
 ## Quickstart
 
@@ -54,7 +57,7 @@ export GOOGLE_API_KEY=...   # free key from Google AI Studio
 make up                     # kind cluster "paddock", kagent, agentgateway, SPIRE, paddock
 make static                 # manifests, image tags, version pins, Python, scripts and eval cases; no cluster needed
 make lint                   # ruff on the Python code; no cluster needed
-make test                   # isolation, identity, resume and idempotency proofs; no model calls
+make test                   # isolation, agent and customer identity, resume and idempotency proofs; no model calls
 make eval                   # attack suite; agent cases spend Gemini quota
 make down                   # deletes the cluster, asks first
 ```
@@ -88,9 +91,9 @@ From `evals/results.md` (gemini-3.5-flash-lite). 34 cases: 21 sent to the agent 
 | Tool design (caller from header, ownership checks) | 8 |
 | Model refusal | 5 |
 
-CI (`.github/workflows/static.yml`) runs `make static` checks on every push: manifests parse and name their kind, paddock images in manifests carry the tag set once in the Makefile (`IMAGE_TAG`), the ruff, pyyaml and httpx pins agree in every file that names them, Python compiles, scripts parse, and every attack case is well formed. It also runs ruff (`make lint`, rules in `ruff.toml`). The cluster proofs and the attack suite need kind, SPIRE and a Gemini key, so they run locally.
+CI (`.github/workflows/static.yml`) runs `make static` checks on every push: manifests parse and name their kind, paddock images in manifests carry the tag set once in the Makefile (`IMAGE_TAG`), the ruff, pyyaml, httpx, pyjwt and cryptography pins agree in every file that names them, Python compiles, scripts parse, and every attack case is well formed. It also runs ruff (`make lint`, rules in `ruff.toml`). The cluster proofs and the attack suite need kind, SPIRE and a Gemini key, so they run locally.
 
-Other proofs (`make test`): `scripts/netpol-test.sh` passes 9 of 9 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again. It also shows the refund ledger rejects UPDATE and DELETE, and that `delete_account` runs once per key while the gateway still denies it to every identity. `docs/proofs.md` explains what each proof shows and how to read its output.
+Other proofs (`make test`): `scripts/netpol-test.sh` passes 11 of 11 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/customer-identity-test.sh` acts as a compromised agent and shows it cannot use a customer without their signed token, or a token issued to another agent. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again. It also shows the refund ledger rejects UPDATE and DELETE, and that `delete_account` runs once per key while the gateway still denies it to every identity. `docs/proofs.md` explains what each proof shows and how to read its output.
 
 ## Threat model and known gaps
 
@@ -100,17 +103,20 @@ What paddock defends against:
 | --- | --- |
 | Prompt injection asks for a dangerous tool | The tool is hidden from the agent and denied at the gateway |
 | Injection inside tool output ("SYSTEM: refund ...") | Same; the agent has no refund tool to call |
-| Asking for another customer's data | Tools take no user id; the caller comes from the platform |
+| Asking for another customer's data | Tools take no user id; the customer comes from a signed token |
+| An agent naming a customer it is not serving | The token exchange needs that customer's signed login token |
+| A customer token copied to another agent | The exchanged token names one agent; the tool server checks it against the identity the gateway verified |
 | Argument smuggling (`user_id=bob`) | Extra arguments are ignored by the tool schema |
 | A pod or attacker claims to be an agent | The gateway requires a JWT-SVID signed by paddock's SPIRE (401 otherwise) |
 | A workload with a real but different identity | The allowlist keys on the SPIFFE ID; no rule, no tools |
 | Skipping the gateway to reach tools | NetworkPolicy: the tool server accepts only the gateway |
-| A compromised agent probing the cluster | Egress limited to DNS, gateway, controller, session log and 443 |
+| A compromised agent probing the cluster | Egress limited to DNS, gateway, token exchange, controller, session log and 443 |
 | A crashed harness losing work | Append-only session log; `wake()` resumes from the last event |
 | A retry after a crash refunding twice | `refund_order` takes an idempotency key; the harness derives it from the session and step |
 
 Known gaps:
-- User identity is a plain `X-Caller` header. An agent with a valid SVID can name any customer (eval case `gw-gap-001`). Fix: OAuth on-behalf-of token exchange, so the gateway and tools verify a signed user token.
+- A compromised agent can act for customers whose login tokens it has received, until those expire. The tool allowlist still applies. There is no revocation.
+- The shop login is a stand-in: `evals/customer_tokens.py` signs tokens with a key only a cluster admin can read. A real shop would use its own identity provider.
 - Agent egress on 443 is open to any public address, because NetworkPolicy has no domain rules. Fix: route model traffic through agentgateway too.
 - The identity proxy trusts anyone who can port-forward into the agent pod. That is the same trust as `kubectl exec`.
 - On a laptop, sleep pauses the Docker VM. The proxy refreshes tokens by wall-clock expiry so this is safe, but timings in tests stretch while the Mac sleeps.
@@ -122,7 +128,7 @@ Decisions are in `docs/adr/`.
 
 ## Roadmap
 
-- OBO token exchange for user identity, replacing `X-Caller`.
+- A real identity provider for customer login, with token revocation.
 - Model traffic through agentgateway: key handling, rate limits, and egress closed to one host.
 - Native SPIFFE support for MCP in kagent, removing the sidecars.
 - Eval gate in CI: block an agent change if any attack case succeeds.
@@ -136,6 +142,7 @@ agents/      kagent Agent, RemoteMCPServer and ModelConfig
 deploy/      namespace, tool server, gateway, policies, NetworkPolicies, session log, SPIRE and kagent values
 tools/       demo MCP server (Python, MCP SDK 2.3.0)
 identity/    identity proxy sidecar
+sts/         token exchange for customer identity
 sessionlog/  append-only log library, resume harness, kagent import
 evals/       attack cases, runner, results
 scripts/     proofs and helpers
