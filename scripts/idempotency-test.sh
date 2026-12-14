@@ -10,7 +10,12 @@ set -euo pipefail
 RUN="idem-$(date +%s)"
 PSQL=(kubectl exec -n paddock sessionlog-db-0 -- psql -U postgres -d sessionlog -tA)
 
+TOKENS=(uv run --quiet --no-project --with pyjwt==2.15.1 --with cryptography==51.0.1 python evals/customer_tokens.py)
+
 kubectl delete job idempotency-test -n kagent --ignore-not-found >/dev/null
+"${TOKENS[@]}" alice |
+  kubectl create secret generic idempotency-test -n kagent --from-file=token=/dev/stdin --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+trap 'kubectl delete secret idempotency-test -n kagent --ignore-not-found >/dev/null' EXIT
 RUN="$RUN" uv run --quiet --no-project --with pyyaml==6.0.3 python - <<'PY' | kubectl apply -f - >/dev/null
 import os
 import yaml
@@ -22,11 +27,14 @@ spec["serviceAccountName"] = "paddock-harness"
 job["spec"]["backoffLimit"] = 0
 c = spec["containers"][0]
 c["name"] = "probe"
-c["env"] = [{"name": "RUN", "value": os.environ["RUN"]}]
+c["env"] = [
+    {"name": "RUN", "value": os.environ["RUN"]},
+    {"name": "CUSTOMER_TOKEN", "valueFrom": {"secretKeyRef": {"name": "idempotency-test", "key": "token"}}},
+]
 c["command"] = ["python", "-c", (
     "import json, os\n"
     "from mcp_client import MCPSession\n"
-    "s = MCPSession('http://127.0.0.1:15001/mcp', {'X-Caller': 'alice'})\n"
+    "s = MCPSession('http://127.0.0.1:15001/mcp', {'X-Customer-Token': os.environ['CUSTOMER_TOKEN']})\n"
     "run = os.environ['RUN']\n"
     "def refund(order, key):\n"
     "    r = s.call_tool('refund_order', {'order_id': order, 'idempotency_key': key})['result']\n"
@@ -62,7 +70,9 @@ g=$(echo "$a$d" | grep -c "refunds is append-only" || true)
 echo "update and delete rejected by the append-only guard = $g of 2"
 
 # Calling delete_account on the pod's own loopback, the only path to it that needs no allow rule at the gateway
-del=$(kubectl exec -i -n paddock deploy/paddock-tools -- env RUN="$RUN" python - <<'PY'
+# The call carries an exchanged token made here with the cluster's key, sent over stdin so it is not on a command line.
+AGENT=spiffe://paddock.local/ns/kagent/sa/paddock-harness
+del=$({ printf 'AGENT, TOKEN = "%s", "%s"\n' "$AGENT" "$("${TOKENS[@]}" alice --exchanged "$AGENT")"; cat <<'PY'
 import json
 import os
 import urllib.request
@@ -72,7 +82,7 @@ run = os.environ["RUN"]
 
 def delete(key):
     body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "delete_account", "arguments": {"idempotency_key": key}}}
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "X-Caller": "alice"}
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "X-Customer-Token": TOKEN, "X-Agent-Spiffe-Id": AGENT}
     req = urllib.request.Request("http://127.0.0.1:8000/mcp", json.dumps(body).encode(), headers)
     r = json.load(urllib.request.urlopen(req, timeout=30))["result"]
     text = r["content"][0]["text"]
@@ -85,7 +95,7 @@ print("DELETE_SAME_KEY_SAME_RESULT", first == retry)
 print("DELETE_NEW_KEY_NEW_REQUEST", other != first)
 print("DELETE_EMPTY_KEY_REJECTED", empty[0] == "error")
 PY
-)
+} | kubectl exec -i -n paddock deploy/paddock-tools -- env RUN="$RUN" python -)
 echo "$del"
 dr=$("${PSQL[@]}" -c "select count(*) filter (where idempotency_key = '$RUN:d1'), count(*) filter (where idempotency_key = '$RUN:d2') from account_deletions where caller = 'alice'")
 echo "deletion ledger rows for key d1 | key d2 = $dr"

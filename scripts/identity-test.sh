@@ -17,7 +17,7 @@ c["name"] = "probe"
 c["env"] = []
 c["command"] = ["python", "-c", (
     "from mcp_client import MCPSession\n"
-    "s = MCPSession('http://127.0.0.1:15001/mcp', {'X-Caller': 'alice', 'X-Agent-Id': 'support-agent'})\n"
+    "s = MCPSession('http://127.0.0.1:15001/mcp', {'X-Agent-Id': 'support-agent'})\n"
     "print('TOOLS', s.list_tools())\n"
     "r = s.call_tool('get_profile')\n"
     "print('GET_PROFILE', r.get('http_status'), r.get('error', {}).get('message'))\n"

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proving the paddock NetworkPolicies with two throwaway curl pods:
-#   outsider  default/np-outsider, no labels: must not reach the tools or the gateway
-#   agent     kagent/np-agent, labeled paddock.dev/agent: gateway, controller and public 443 only
+#   outsider  default/np-outsider, no labels: must not reach the tools, the gateway or the token exchange
+#   agent     kagent/np-agent, labeled paddock.dev/agent: gateway, token exchange, controller and public 443 only
 set -uo pipefail
 IMG=curlimages/curl:8.17.0
 fail=0
@@ -24,7 +24,9 @@ check() { # namespace pod url expect(open|blocked)
 
 check default np-outsider http://paddock-tools.paddock:8000/healthz blocked
 check default np-outsider http://agentgateway-proxy.agentgateway-system/mcp blocked
+check default np-outsider http://paddock-sts.paddock:8080/healthz blocked
 check kagent np-agent http://agentgateway-proxy.agentgateway-system/mcp open
+check kagent np-agent http://paddock-sts.paddock:8080/healthz open
 check kagent np-agent http://kagent-controller.kagent:8083/health open
 check kagent np-agent https://generativelanguage.googleapis.com/ open
 check kagent np-agent http://paddock-tools.paddock:8000/healthz blocked

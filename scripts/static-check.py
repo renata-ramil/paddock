@@ -73,14 +73,14 @@ def check_images() -> int:
 
 
 def check_pins() -> int:
-    # ruff, pyyaml and httpx are pinned in the Makefile, the workflow, the proof scripts and the requirements files.
+    # ruff, pyyaml, httpx, pyjwt and cryptography are pinned in the Makefile, the workflow, the proof scripts and the requirements files.
     # A pin that drifts in one place would make CI or a proof run another version than `make lint` or the images.
     files = [ROOT / "Makefile", *sorted((ROOT / ".github/workflows").glob("*.yml")), *sorted((ROOT / "scripts").glob("*.sh"))]
     files += sorted(p for p in ROOT.rglob("requirements.txt") if ".git" not in p.parts)
     pins: dict[str, dict[str, set[str]]] = {}
     for path in files:
         text = path.read_text()
-        found = re.findall(r"\b(ruff|pyyaml|httpx)==([\w.]+)", text)
+        found = re.findall(r"\b(ruff|pyyaml|httpx|pyjwt|cryptography)==([\w.]+)", text)
         if path.name == "Makefile":
             # The Makefile sets the ruff version as a variable and runs it with uvx
             found += [("ruff", v) for v in re.findall(r"^RUFF_VERSION := (\S+)$", text, re.M)]

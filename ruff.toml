@@ -8,4 +8,4 @@ select = ["E", "F", "W", "I", "B", "UP"]
 
 [lint.isort]
 # Modules imported by path inside the images, not installed packages
-known-first-party = ["mcp_client", "sessionlog"]
+known-first-party = ["customer_tokens", "mcp_client", "sessionlog"]

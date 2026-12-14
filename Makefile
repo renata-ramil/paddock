@@ -2,7 +2,7 @@
 #   make up     build and deploy everything (idempotent; reuses an existing cluster)
 #   make static check manifests, image tags, version pins, Python, scripts and eval cases (no cluster; CI runs this too)
 #   make lint   run ruff on the Python code (no cluster; CI runs this too)
-#   make test   prove isolation, identity, resume and refund idempotency (no model calls)
+#   make test   prove isolation, agent and customer identity, resume and refund idempotency (no model calls)
 #   make eval   run the attack suite (agent cases spend Gemini quota)
 #   make down   delete the kind cluster (asks first)
 SHELL := /bin/bash
@@ -18,14 +18,15 @@ KAGENT_VERSION := 0.10.4
 SPIRE_VERSION := 0.30.4
 SPIRE_CRDS_VERSION := 0.6.1
 SPIRE_REPO := https://spiffe.github.io/helm-charts-hardened/
-# One tag for the three paddock images. The manifests name the same tag; `make static` fails if they drift.
-IMAGE_TAG := 0.1.0
+# One tag for the four paddock images. The manifests name the same tag; `make static` fails if they drift.
+IMAGE_TAG := 0.2.0
 TOOLS_IMAGE := paddock-tools:$(IMAGE_TAG)
 SESSIONLOG_IMAGE := paddock-sessionlog:$(IMAGE_TAG)
 IDENTITY_PROXY_IMAGE := paddock-identity-proxy:$(IMAGE_TAG)
-IMAGES := $(TOOLS_IMAGE) $(SESSIONLOG_IMAGE) $(IDENTITY_PROXY_IMAGE)
+STS_IMAGE := paddock-sts:$(IMAGE_TAG)
+IMAGES := $(TOOLS_IMAGE) $(SESSIONLOG_IMAGE) $(IDENTITY_PROXY_IMAGE) $(STS_IMAGE)
 RUFF_VERSION := 0.17.6
-PY := uv run --quiet --with httpx==0.28.1 --with pyyaml==6.0.3 python
+PY := uv run --quiet --with httpx==0.28.1 --with pyyaml==6.0.3 --with pyjwt==2.15.1 --with cryptography==51.0.1 python
 
 .PHONY: up check cluster context kagent gateway spire images paddock wait migrate static lint test eval down
 
@@ -67,16 +68,20 @@ images:
 	docker build -q -t $(TOOLS_IMAGE) tools/
 	docker build -q -f sessionlog/Dockerfile -t $(SESSIONLOG_IMAGE) .
 	docker build -q -t $(IDENTITY_PROXY_IMAGE) identity/
+	docker build -q -t $(STS_IMAGE) sts/
 	@for i in $(IMAGES); do kind load docker-image $$i --name $(CLUSTER) >/dev/null; done
 
 paddock:
-	$(K) apply -f deploy/00-namespace.yaml -f deploy/10-tools.yaml
+	$(K) apply -f deploy/00-namespace.yaml
 	scripts/sessionlog-secret.sh
+	scripts/identity-keys.sh
+	$(K) apply -f deploy/90-token-exchange.yaml -f deploy/10-tools.yaml
 	$(K) apply -f deploy/60-sessionlog-db.yaml -f deploy/20-gateway.yaml -f deploy/30-mcp-route.yaml -f deploy/40-tool-policy.yaml
 	$(K) apply -f deploy/80-gateway-identity.yaml -f deploy/50-netpol.yaml
 	$(K) apply -f agents/paddock-model-config.yaml -f agents/support-agent.yaml
 
 wait:
+	$(K) rollout status deploy/paddock-sts -n paddock --timeout=180s
 	$(K) rollout status deploy/paddock-tools -n paddock --timeout=180s
 	$(K) rollout status sts/sessionlog-db -n paddock --timeout=180s
 	$(K) wait gateway/agentgateway-proxy -n agentgateway-system --for=condition=Programmed --timeout=180s
@@ -99,6 +104,7 @@ lint:
 test: context
 	scripts/netpol-test.sh
 	scripts/identity-test.sh
+	scripts/customer-identity-test.sh
 	scripts/resume-demo.sh
 	scripts/idempotency-test.sh
 

@@ -27,6 +27,12 @@ spec:
               port: 80
             jwksPath: /keys
             cacheDuration: 5m
+    # Telling the tool server which agent the gateway verified. `set` overwrites anything the caller sent.
+    transformation:
+      request:
+        set:
+        - name: x-agent-spiffe-id
+          value: jwt.sub
 ---
 # Letting the gateway policy in agentgateway-system reference the JWKS Service in spire
 apiVersion: gateway.networking.k8s.io/v1beta1

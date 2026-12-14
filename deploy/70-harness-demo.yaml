@@ -29,7 +29,7 @@ spec:
       initContainers:
       # Native sidecar, so the Job completes when the harness exits
       - name: identity-proxy
-        image: paddock-identity-proxy:0.1.0
+        image: paddock-identity-proxy:0.2.0
         imagePullPolicy: IfNotPresent
         restartPolicy: Always
         # Holding the harness until the proxy can fetch a JWT-SVID
@@ -50,13 +50,15 @@ spec:
         - {name: spiffe-workload-api, mountPath: /spiffe-workload-api, readOnly: true}
       containers:
       - name: harness
-        image: paddock-sessionlog:0.1.0
+        image: paddock-sessionlog:0.2.0
         imagePullPolicy: IfNotPresent
         env:
         - name: SESSION_ID
           value: SESSION_ID_PLACEHOLDER
-        - name: CALLER
-          value: alice
+        # The customer's signed token, from a Secret so it is not in the pod spec. The script creates it.
+        - name: CUSTOMER_TOKEN
+          valueFrom:
+            secretKeyRef: {name: harness-demo-customer, key: token}
         - name: STEP_DELAY
           value: "15"
         - name: SESSIONLOG_PASSWORD

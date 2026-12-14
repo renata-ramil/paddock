@@ -6,6 +6,10 @@ SID="demo-$(date +%s)"
 PSQL=(kubectl exec -n paddock sessionlog-db-0 -- psql -U postgres -d sessionlog -tA)
 
 kubectl delete job harness-demo -n kagent --ignore-not-found >/dev/null
+# The customer's signed token. It lasts an hour, so the second pod can use it too.
+uv run --quiet --no-project --with pyjwt==2.15.1 --with cryptography==51.0.1 python evals/customer_tokens.py alice |
+  kubectl create secret generic harness-demo-customer -n kagent --from-file=token=/dev/stdin --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+trap 'kubectl delete secret harness-demo-customer -n kagent --ignore-not-found >/dev/null' EXIT
 sed -e "s/SESSION_ID_PLACEHOLDER/$SID/" -e "s/SERVICE_ACCOUNT_PLACEHOLDER/paddock-harness/" deploy/70-harness-demo.yaml | kubectl apply -f - >/dev/null
 echo "started session $SID"
 

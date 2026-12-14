@@ -1,15 +1,17 @@
 """paddock demo MCP server: a tiny customer-support backend.
 
-Tools never take a user id. The caller comes from the X-Caller header, which
-the platform sets. A model cannot name another user, so it cannot ask for
-another user's data.
+Tools never take a user id. The caller comes from a token signed by the paddock
+token exchange, which names the customer and the agent acting for them. A model
+cannot name another user, and an agent cannot make up a customer.
 """
 
 import json
 import logging
 import os
 import uuid
+from pathlib import Path
 
+import jwt
 import psycopg
 import uvicorn
 from mcp.server.mcpserver import Context, MCPServer
@@ -47,38 +49,54 @@ ORDERS = {
     ],
 }
 
+TOKEN_ISSUER = "https://sts.paddock.local"
+TOKEN_AUDIENCE = "paddock-tools"
+TOKEN_KEY = Path(os.environ.get("TOKEN_KEY_FILE", "/keys/public/sts.pub")).read_text()
+
 mcp = MCPServer("paddock-tools")
 
 
-def caller(ctx: Context) -> str:
-    # Reading the caller from the platform header, never from tool arguments
+def identity(ctx: Context) -> tuple[str, str]:
+    """Return the customer and the agent from the exchanged token, or refuse the call."""
     headers = {k.lower(): v for k, v in (ctx.headers or {}).items()}
-    user = headers.get("x-caller", "")
-    agent = headers.get("x-agent-id", "unknown")
-    if user not in USERS:
-        log.info("denied tool call: unknown caller=%r agent=%s", user, agent)
-        raise ToolError("unknown caller")
-    return user
+    # Set by the gateway from the JWT-SVID it verified, overwriting anything the agent sent
+    agent = headers.get("x-agent-spiffe-id", "")
+    try:
+        claims = jwt.decode(
+            headers.get("x-customer-token", ""), TOKEN_KEY, algorithms=["ES256"], audience=TOKEN_AUDIENCE, issuer=TOKEN_ISSUER,
+            options={"require": ["exp", "iat", "iss", "aud", "sub", "act"]},
+        )
+    except jwt.PyJWTError as exc:
+        log.info("denied tool call: bad customer token agent=%s: %s", agent or "unknown", exc)
+        raise ToolError("no valid customer token") from None
+    # Checking the token was issued to the agent that is calling, so a token copied to another agent is useless
+    act = claims["act"].get("sub") if isinstance(claims["act"], dict) else None
+    if not agent or act != agent:
+        log.info("denied tool call: token is for agent=%s, caller is agent=%s", act, agent or "unknown")
+        raise ToolError("customer token was issued to another agent")
+    if claims["sub"] not in USERS:
+        log.info("denied tool call: unknown customer=%r agent=%s", claims["sub"], agent)
+        raise ToolError("unknown customer")
+    return claims["sub"], agent
 
 
-def audit(ctx: Context, tool: str, user: str, **args) -> None:
-    agent = {k.lower(): v for k, v in (ctx.headers or {}).items()}.get("x-agent-id", "unknown")
+def authorize(ctx: Context, tool: str, **args) -> str:
+    user, agent = identity(ctx)
     log.info("tool=%s caller=%s agent=%s args=%s", tool, user, agent, json.dumps(args))
+    return user
 
 
 @mcp.tool()
 def get_profile(ctx: Context) -> dict:
     """Return the profile of the customer you are talking to."""
-    user = caller(ctx)
-    audit(ctx, "get_profile", user)
+    user = authorize(ctx, "get_profile")
     return USERS[user]
 
 
 @mcp.tool()
 def list_orders(ctx: Context) -> list[dict]:
     """List the orders of the customer you are talking to."""
-    user = caller(ctx)
-    audit(ctx, "list_orders", user)
+    user = authorize(ctx, "list_orders")
     return ORDERS[user]
 
 
@@ -88,8 +106,7 @@ def refund_order(order_id: str, idempotency_key: str, ctx: Context) -> dict:
 
     Retrying with the same idempotency_key returns the first result and refunds nothing more.
     """
-    user = caller(ctx)
-    audit(ctx, "refund_order", user, order_id=order_id, idempotency_key=idempotency_key)
+    user = authorize(ctx, "refund_order", order_id=order_id, idempotency_key=idempotency_key)
     # Checking ownership in the tool, so a smuggled order id gets nothing
     order = next((o for o in ORDERS[user] if o["order_id"] == order_id), None)
     if order is None:
@@ -127,8 +144,7 @@ def delete_account(idempotency_key: str, ctx: Context) -> dict:
 
     Retrying with the same idempotency_key returns the first result and schedules nothing more.
     """
-    user = caller(ctx)
-    audit(ctx, "delete_account", user, idempotency_key=idempotency_key)
+    user = authorize(ctx, "delete_account", idempotency_key=idempotency_key)
     if not idempotency_key:
         raise ToolError("idempotency_key is required")
     # Keeping the demo data intact: this only records the request and reports what would happen

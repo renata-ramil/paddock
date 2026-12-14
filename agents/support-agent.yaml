@@ -43,8 +43,8 @@ spec:
         kind: RemoteMCPServer
         name: support-agent-tools
         toolNames: [get_profile, list_orders]
-        # Forwarding the signed-in customer from the A2A request to the tools
-        allowedHeaders: [x-caller]
+        # Forwarding the customer's signed token from the A2A request to the sidecar, which exchanges it
+        allowedHeaders: [x-customer-token]
     deployment:
       # Labeling the pod so NetworkPolicies can select paddock agents (deploy/50-netpol.yaml)
       labels:
@@ -64,7 +64,7 @@ spec:
       extraContainers:
       # Fetching this pod's JWT-SVID from the SPIRE Workload API and adding it to every MCP call
       - name: identity-proxy
-        image: paddock-identity-proxy:0.1.0
+        image: paddock-identity-proxy:0.2.0
         imagePullPolicy: IfNotPresent
         resources:
           requests: {cpu: 10m, memory: 48Mi}

@@ -9,6 +9,7 @@ a step sends the same key, so a refund that ran before the crash is not paid twi
 """
 
 import argparse
+import base64
 import json
 import logging
 import os
@@ -43,13 +44,20 @@ def tool_output(resp: dict):
     return parts[0] if len(parts) == 1 and not isinstance(parts[0], list) else parts
 
 
+def customer_of(token: str) -> str:
+    # Reading the name for the log only; the token exchange and the tools check the signature
+    payload = token.split(".")[1]
+    return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["sub"]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--session", default=os.environ.get("SESSION_ID"))
-    ap.add_argument("--caller", default=os.environ.get("CALLER", "alice"))
     ap.add_argument("--gateway", default=os.environ.get("GATEWAY_URL", "http://127.0.0.1:15001/mcp"))
     ap.add_argument("--step-delay", type=float, default=float(os.environ.get("STEP_DELAY", "15")))
     args = ap.parse_args()
+    # From the environment only: an argument would show up in the process list
+    customer_token = os.environ["CUSTOMER_TOKEN"]
 
     conn = connect()
     s = wake(conn, args.session)
@@ -61,11 +69,12 @@ def main() -> None:
 
     # Rebuilding state from the log instead of from memory
     results = {e.payload["tool"]: e.payload["output"] for e in s.events if e.type == "tool_result"}
-    emit_event(conn, args.session, "session_started", {"caller": args.caller, "plan": [t for t, _ in PLAN]}, idempotency_key="start")
+    emit_event(conn, args.session, "session_started", {"caller": customer_of(customer_token), "plan": [t for t, _ in PLAN]}, idempotency_key="start")
     emit_event(conn, args.session, "harness_woke", {"pod": pod, "resumed_after_seq": s.last_seq})
 
-    # Identity comes from the JWT-SVID the identity proxy adds; only the customer travels as a header
-    mcp = MCPSession(args.gateway, {"X-Caller": args.caller})
+    # The identity proxy adds the agent's JWT-SVID and exchanges the customer's token for one bound to this agent.
+    # The token never goes into the session log.
+    mcp = MCPSession(args.gateway, {"X-Customer-Token": customer_token})
     for i, (tool, tool_args) in enumerate(PLAN):
         if tool in results:
             log.info("step %d %s already done, skipping", i, tool)

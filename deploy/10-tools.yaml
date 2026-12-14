@@ -23,7 +23,7 @@ spec:
         runAsUser: 10001
       containers:
       - name: server
-        image: paddock-tools:0.1.0
+        image: paddock-tools:0.2.0
         imagePullPolicy: IfNotPresent
         ports:
         - name: http
@@ -34,6 +34,9 @@ spec:
             secretKeyRef: {name: paddock-sessionlog-db, key: tools-password}
         - name: REFUNDS_DSN
           value: postgresql://paddock_tools:$(REFUNDS_PASSWORD)@sessionlog-db.paddock.svc.cluster.local:5432/sessionlog
+        volumeMounts:
+        # Public keys only: the tool server can check tokens, not make them
+        - {name: token-keys, mountPath: /keys/public, readOnly: true}
         resources:
           requests:
             cpu: 50m
@@ -51,6 +54,10 @@ spec:
           readOnlyRootFilesystem: true
           capabilities:
             drop: ["ALL"]
+      volumes:
+      - name: token-keys
+        configMap:
+          name: paddock-token-keys
 ---
 apiVersion: v1
 kind: Service

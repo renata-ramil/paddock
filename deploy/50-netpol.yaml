@@ -2,7 +2,7 @@
 # kindnet (kind's default CNI) lists and watches NetworkPolicies; enforcement is proven with a test pod before relying on it.
 #
 # Paths allowed:
-#   agent pod  -> DNS, agentgateway proxy, kagent controller (session store), paddock session log, model API on 443
+#   agent pod  -> DNS, agentgateway proxy, token exchange, kagent controller (session store), paddock session log, model API on 443
 #   kagent controller -> agent pod (A2A), agentgateway proxy (tool discovery)
 #   agentgateway proxy -> paddock-tools
 # Everything else to or from these pods is dropped.
@@ -28,6 +28,30 @@ spec:
           app.kubernetes.io/name: agentgateway-proxy
     ports:
     - port: 8000
+      protocol: TCP
+---
+# Token exchange: only agent pods may connect.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sts-ingress-from-agents
+  namespace: paddock
+spec:
+  podSelector:
+    matchLabels:
+      app: paddock-sts
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kagent
+      podSelector:
+        matchExpressions:
+        - key: paddock.dev/agent
+          operator: Exists
+    ports:
+    - port: 8080
       protocol: TCP
 ---
 # Gateway proxy: only paddock agents and the kagent controller may connect.
@@ -106,6 +130,17 @@ spec:
           app.kubernetes.io/name: agentgateway-proxy
     ports:
     - port: 80
+      protocol: TCP
+  # Token exchange (namespace paddock)
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: paddock
+      podSelector:
+        matchLabels:
+          app: paddock-sts
+    ports:
+    - port: 8080
       protocol: TCP
   # paddock session log (Postgres in namespace paddock)
   - to:
