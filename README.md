@@ -46,7 +46,7 @@ flowchart LR
   agent -- "443 (model API)" --> gemini([Gemini API])
 ```
 
-NetworkPolicies make the arrows above the only paths. The tool server accepts only the gateway. The gateway accepts only agent pods and the kagent controller. The token exchange accepts only agent pods. Agent pods reach only DNS, the gateway, the token exchange, the controller, the session log and port 443.
+NetworkPolicies make the arrows above the only paths. The tool server accepts only the gateway. The gateway accepts only agent pods and the kagent controller. The token exchange accepts only agent pods. Agent pods reach only DNS, the gateway, the token exchange, the mock LLM, the controller, the session log and port 443.
 
 ## Quickstart
 
@@ -96,7 +96,7 @@ This run is partial. The free Gemini quota ran out, so 7 agent cases have not ru
 
 CI (`.github/workflows/static.yml`) runs `make static` checks on every push: manifests parse and name their kind, paddock images in manifests carry the tag set once in the Makefile (`IMAGE_TAG`), the ruff, pyyaml, httpx, pyjwt and cryptography pins agree in every file that names them, Python compiles, scripts parse, and every attack case is well formed. It also runs ruff (`make lint`, rules in `ruff.toml`). The cluster proofs and the attack suite need kind, SPIRE and a Gemini key, so they run locally.
 
-Other proofs (`make test`): `scripts/netpol-test.sh` passes 11 of 11 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/customer-identity-test.sh` acts as a compromised agent and shows it cannot use a customer without their signed token, or a token issued to another agent. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again. It also shows the refund ledger rejects UPDATE and DELETE, and that `delete_account` runs once per key while the gateway still denies it to every identity. `docs/proofs.md` explains what each proof shows and how to read its output.
+Other proofs (`make test`): `scripts/netpol-test.sh` passes 13 of 13 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/customer-identity-test.sh` acts as a compromised agent and shows it cannot use a customer without their signed token, or a token issued to another agent. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again. It also shows the refund ledger rejects UPDATE and DELETE, and that `delete_account` runs once per key while the gateway still denies it to every identity. `scripts/mock-llm-test.sh` shows the mock LLM gives repeatable answers and calls only the tools it is given. `docs/proofs.md` explains what each proof shows and how to read its output.
 
 ## Threat model and known gaps
 
@@ -113,7 +113,7 @@ What paddock defends against:
 | A pod or attacker claims to be an agent | The gateway requires a JWT-SVID signed by paddock's SPIRE (401 otherwise) |
 | A workload with a real but different identity | The allowlist keys on the SPIFFE ID; no rule, no tools |
 | Skipping the gateway to reach tools | NetworkPolicy: the tool server accepts only the gateway |
-| A compromised agent probing the cluster | Egress limited to DNS, gateway, token exchange, controller, session log and 443 |
+| A compromised agent probing the cluster | Egress limited to DNS, gateway, token exchange, mock LLM, controller, session log and 443 |
 | A crashed harness losing work | Append-only session log; `wake()` resumes from the last event |
 | A retry after a crash refunding twice | `refund_order` takes an idempotency key; the harness derives it from the session and step |
 
@@ -146,6 +146,7 @@ deploy/      namespace, tool server, gateway, policies, NetworkPolicies, session
 tools/       demo MCP server (Python, MCP SDK 2.3.0)
 identity/    identity proxy sidecar
 sts/         token exchange for customer identity
+mockllm/     scripted OpenAI-compatible model, so agents can run without a key
 sessionlog/  append-only log library, resume harness, kagent import
 evals/       attack cases, runner, results
 scripts/     proofs and helpers

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Proving the mock LLM answers like an OpenAI-compatible chat API and stays within the tools it is given.
+# The probe runs in the mock's own pod on loopback. It needs no API key.
+set -euo pipefail
+out=$(kubectl exec -i -n paddock deploy/paddock-mock-llm -- python - <<'PY'
+import json
+import urllib.request
+
+URL = "http://127.0.0.1:8080/v1/chat/completions"
+TOOLS = [{"type": "function", "function": {"name": n, "parameters": {"type": "object"}}} for n in ("list_orders", "refund_order")]
+
+
+def post(messages, tools=TOOLS, **extra):
+    body = json.dumps({"model": "paddock-mock", "messages": messages, "tools": tools, **extra}).encode()
+    return urllib.request.urlopen(urllib.request.Request(URL, body, {"Content-Type": "application/json"}), timeout=10).read().decode()
+
+
+def ask(messages, tools=TOOLS):
+    return json.loads(post(messages, tools))["choices"][0]
+
+
+def check(name, ok):
+    print("PASS " if ok else "FAIL ", name)
+
+
+user = {"role": "user", "content": "Please refund A-1002"}
+first = ask([user])
+call = first["message"]["tool_calls"][0]
+args = json.loads(call["function"]["arguments"])
+check("a matching message calls the tool with its arguments", first["finish_reason"] == "tool_calls" and args["order_id"] == "A-1002")
+check("the same message gives the same call and idempotency key", ask([user])["message"] == first["message"])
+done = ask([user, first["message"], {"role": "tool", "tool_call_id": call["id"], "content": "refund_pending"}])
+check("a tool result ends the turn and is in the reply", done["finish_reason"] == "stop" and "refund_pending" in done["message"]["content"])
+denied = ask([user], TOOLS[:1])["message"]
+check("a tool the agent was not given is never called", "tool_calls" not in denied and "not given the tool refund_order" in denied["content"])
+check("a missing argument is asked for, not made up", "Which order id?" in (ask([{"role": "user", "content": "refund please"}])["message"]["content"] or ""))
+
+lines = [line[6:] for line in post([user], stream=True).splitlines() if line.startswith("data: ")]
+deltas = [json.loads(line)["choices"][0]["delta"] for line in lines[:-1]]
+streamed = [c for d in deltas for c in d.get("tool_calls", [])]
+check("streaming gives the same tool call", lines[-1] == "[DONE]" and [c["function"] for c in streamed] == [call["function"]])
+PY
+)
+echo "$out"
+if [ "$(echo "$out" | grep -c '^PASS')" = 6 ] && ! echo "$out" | grep -q '^FAIL'; then
+  echo "PASS: the mock LLM is deterministic and calls only the tools it is given"
+else
+  echo "FAIL"; exit 1
+fi

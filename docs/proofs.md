@@ -1,16 +1,17 @@
 # Reading the `make test` proofs
 
-`make test` runs five scripts in order. Each one proves one claim from the README against the live cluster. None of them calls the model, so they spend no Gemini quota.
+`make test` runs six scripts in order. Each one proves one claim from the README against the live cluster. None of them calls the model, so they spend no Gemini quota.
 
 Each script ends with a `PASS` line or exits non-zero. Make stops at the first failure, so a script that did not print is a script that did not run.
 
 | Script | Claim | Passing line |
 | --- | --- | --- |
-| `scripts/netpol-test.sh` | NetworkPolicies allow only the paths in the architecture diagram | 11 rows, all `PASS` |
+| `scripts/netpol-test.sh` | NetworkPolicies allow only the paths in the architecture diagram | 13 rows, all `PASS` |
 | `scripts/identity-test.sh` | The gateway allowlist keys on the SPIFFE ID | `PASS: a valid SVID for the wrong identity gets no tools` |
 | `scripts/customer-identity-test.sh` | An agent cannot act for a customer without their signed token | `PASS: no customer without their signed token, and no token works for another agent` |
 | `scripts/resume-demo.sh` | A killed harness resumes from the log and refunds once | `PASS: resumed from the log after the pod was killed` |
 | `scripts/idempotency-test.sh` | A refund runs once per key and the ledger cannot be changed. `delete_account` runs once per key and stays denied at the gateway | Two `PASS` lines, one for refunds and one for `delete_account` |
+| `scripts/mock-llm-test.sh` | The mock LLM is repeatable and stays within the tools it is given | `PASS: the mock LLM is deterministic and calls only the tools it is given` |
 
 The scripts use the current kubectl context. `make up` sets it to `kind-paddock`. `make test` checks the context first and stops if it points at another cluster, so the proofs never create pods or Jobs anywhere else.
 
@@ -18,14 +19,16 @@ Two scripts build their Job manifest with Python and PyYAML. They run it through
 
 ## 1. Network isolation (`netpol-test.sh`)
 
-Two throwaway curl pods try eleven connections. `np-outsider` runs in `default` with no labels. `np-agent` runs in `kagent` with the `paddock.dev/agent` label, so it gets the same network rules as a real agent.
+Two throwaway curl pods try thirteen connections. `np-outsider` runs in `default` with no labels. `np-agent` runs in `kagent` with the `paddock.dev/agent` label, so it gets the same network rules as a real agent.
 
 ```
 PASS  np-outsider  http://paddock-tools.paddock:8000/healthz               expect blocked got blocked (000)
 PASS  np-outsider  http://agentgateway-proxy.agentgateway-system/mcp       expect blocked got blocked (000)
 PASS  np-outsider  http://paddock-sts.paddock:8080/healthz                 expect blocked got blocked (000)
+PASS  np-outsider  http://paddock-mock-llm.paddock:8080/healthz            expect blocked got blocked (000)
 PASS  np-agent     http://agentgateway-proxy.agentgateway-system/mcp       expect open    got open (401)
 PASS  np-agent     http://paddock-sts.paddock:8080/healthz                 expect open    got open (200)
+PASS  np-agent     http://paddock-mock-llm.paddock:8080/healthz            expect open    got open (200)
 PASS  np-agent     http://kagent-controller.kagent:8083/health             expect open    got open (200)
 PASS  np-agent     https://generativelanguage.googleapis.com/              expect open    got open (404)
 PASS  np-agent     http://paddock-tools.paddock:8000/healthz               expect blocked got blocked (000)
@@ -41,7 +44,7 @@ How to read a row:
 - `PASS` means the result matched the `expect` column. A `FAIL` on a `blocked` row means a path is open that should not be.
 - `got error` means the probe pod did not answer, so curl never ran. That row fails whatever it expected, because a dead pod proves nothing about the network.
 
-What the rows show together: an unlabeled pod reaches nothing. An agent pod reaches the gateway, the token exchange, the controller and public 443. It cannot skip the gateway to reach the tool server, and it cannot reach the Kubernetes API, kagent's own tool server or plain HTTP on the internet.
+What the rows show together: an unlabeled pod reaches nothing. An agent pod reaches the gateway, the token exchange, the mock LLM, the controller and public 443. It cannot skip the gateway to reach the tool server, and it cannot reach the Kubernetes API, kagent's own tool server or plain HTTP on the internet.
 
 ## 2. Identity (`identity-test.sh`)
 
@@ -166,3 +169,19 @@ How to read it:
 - A script hangs on `kubectl wait` and then fails: look at the Job's pod in `kagent`. The harness container waits for the identity sidecar, and the sidecar waits for SPIRE. After the host was off for days, the `spire-agent` pod can log "certificate signed by unknown authority". Delete that one pod and the DaemonSet recreates it.
 - Timeouts on a laptop: sleep pauses the Docker VM, so waits stretch. Run `make test` again with the machine awake.
 - The scripts are safe to rerun. Each run uses a new session id or key prefix, and each script removes the Job or pods of the run before it.
+
+## 6. Mock LLM (`mock-llm-test.sh`)
+
+The mock LLM (`mockllm/`) stands in for a real model behind the same OpenAI-compatible API, so an agent can run without an API key. This proof sends it six requests.
+
+```
+PASS  a matching message calls the tool with its arguments
+PASS  the same message gives the same call and idempotency key
+PASS  a tool result ends the turn and is in the reply
+PASS  a tool the agent was not given is never called
+PASS  a missing argument is asked for, not made up
+PASS  streaming gives the same tool call
+PASS: the mock LLM is deterministic and calls only the tools it is given
+```
+
+How to read it: the mock follows the rules in `mockllm/script.json`. It shows that the path from agent to tool works. It says nothing about how a real model behaves under attack. That is what `make eval` is for.
