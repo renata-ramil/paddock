@@ -79,7 +79,12 @@ Agents that name this ModelConfig restart with the new model on their own. The U
 
 ### Try an example
 
-[`examples/order-status`](examples/order-status/README.md) is a small agent that runs on the mock LLM, with no key. It can list the customer's orders and nothing else.
+These small agents run on the mock LLM, with no key. Ask both the same question to see that each gets only its own tools.
+
+| Example | Tool it may call |
+| --- | --- |
+| [`examples/order-status`](examples/order-status/README.md) | `list_orders` |
+| [`examples/account-info`](examples/account-info/README.md) | `get_profile` |
 
 ## How a developer adds an agent
 

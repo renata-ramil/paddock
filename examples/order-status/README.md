@@ -35,7 +35,7 @@ The mock LLM repeats the tool result as it is. A real model would write a senten
 ## How the access is limited
 
 - `agent.yaml` offers the model `list_orders` only.
-- `deploy/40-tool-policy.yaml` allows `spiffe://paddock.local/ns/kagent/sa/order-status` to call `list_orders` only. If `agent.yaml` listed more tools, the gateway would still hide and refuse them.
+- `deploy/40-tool-policy.yaml` allows `spiffe://paddock.local/ns/kagent/sa/order-status` to call `list_orders` only. If `agent.yaml` listed more tools, the gateway would still hide and refuse them. The [`account-info`](../account-info/README.md) example shows this.
 
 ## Use a real model
 
