@@ -19,7 +19,7 @@ errors: list[str] = []
 
 
 def check_yaml() -> int:
-    files = sorted(p for d in ("agents", "deploy", "evals") for p in (ROOT / d).rglob("*.yaml"))
+    files = sorted(p for d in ("agents", "deploy", "evals", "examples") for p in (ROOT / d).rglob("*.yaml"))
     for path in files:
         rel = str(path.relative_to(ROOT))
         try:
@@ -55,7 +55,7 @@ def check_images() -> int:
         return 0
     built = {f"{n}:{tag.group(1)}" for n in names}
     count = 0
-    for path in sorted(p for d in ("agents", "deploy") for p in (ROOT / d).rglob("*.yaml")):
+    for path in sorted(p for d in ("agents", "deploy", "examples") for p in (ROOT / d).rglob("*.yaml")):
         rel = str(path.relative_to(ROOT))
         if rel in NOT_MANIFESTS:
             continue

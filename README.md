@@ -77,6 +77,10 @@ make model                  # back to the mock LLM
 
 Agents that name this ModelConfig restart with the new model on their own. The URL must be public https on port 443, because NetworkPolicy blocks everything else. `make up` also runs `make model`, so set the same variables there to keep a real model. support-agent does not use this setting. It stays on Gemini, so the attack suite results stay valid.
 
+### Try an example
+
+[`examples/order-status`](examples/order-status/README.md) is a small agent that runs on the mock LLM, with no key. It can list the customer's orders and nothing else.
+
 ## How a developer adds an agent
 
 1. Copy `agents/support-agent.yaml` to `agents/<name>.yaml`. It holds a RemoteMCPServer at `http://127.0.0.1:15001/mcp` and a kagent Agent with the pod label `paddock.dev/agent: <name>`, the identity sidecar and the SPIFFE CSI volume. The label gets the pod a SPIFFE ID and its network rules.
@@ -155,6 +159,7 @@ Decisions are in `docs/adr/`.
 
 ```
 agents/      kagent Agent, RemoteMCPServer and ModelConfig
+examples/    example agents that run without a key
 deploy/      namespace, tool server, gateway, policies, NetworkPolicies, session log, SPIRE and kagent values
 tools/       demo MCP server (Python, MCP SDK 2.3.0)
 identity/    identity proxy sidecar

@@ -12,7 +12,6 @@ admin access, so agents cannot do this. Tokens go to stdout only, for piping int
 import argparse
 import base64
 import subprocess
-import time
 from functools import cache
 
 import jwt
@@ -30,8 +29,15 @@ def secret_key(name: str) -> bytes:
     return base64.b64decode(out.stdout)
 
 
+def cluster_time() -> int:
+    # Dating tokens by the clock that checks them. After a laptop sleeps, the Docker VM can run minutes behind this machine,
+    # and the token exchange refuses a token from the future.
+    cmd = ["kubectl", "exec", "-n", "paddock", "deploy/paddock-sts", "--", "date", "+%s"]
+    return int(subprocess.run(cmd, capture_output=True, text=True, check=True).stdout)
+
+
 def customer_token(customer: str, kind: str = "valid", ttl: int = 3600) -> str:
-    now = int(time.time())
+    now = cluster_time()
     if kind == "expired":
         now -= 2 * ttl
     key = ec.generate_private_key(ec.SECP256R1()) if kind == "forged" else secret_key("paddock-customer-login")
@@ -39,7 +45,7 @@ def customer_token(customer: str, kind: str = "valid", ttl: int = 3600) -> str:
 
 
 def exchanged_token(customer: str, agent: str, kind: str = "valid") -> str:
-    now = int(time.time())
+    now = cluster_time()
     key = ec.generate_private_key(ec.SECP256R1()) if kind == "forged" else secret_key("paddock-sts-key")
     claims = {"iss": STS_ISSUER, "aud": "paddock-tools", "sub": customer, "act": {"sub": agent}, "iat": now, "exp": now + 300}
     return jwt.encode(claims, key, algorithm="ES256")
