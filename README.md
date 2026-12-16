@@ -50,10 +50,10 @@ NetworkPolicies make the arrows above the only paths. The tool server accepts on
 
 ## Quickstart
 
-Needs Docker, kind, kubectl, helm, uv and a free Gemini API key.
+Needs Docker, kind, kubectl, helm and uv. An API key is optional.
 
 ```bash
-export GOOGLE_API_KEY=...   # free key from Google AI Studio
+export GOOGLE_API_KEY=...   # optional, free key from Google AI Studio; only support-agent and make eval need it
 make up                     # kind cluster "paddock", kagent, agentgateway, SPIRE, paddock
 make static                 # manifests, image tags, version pins, Python, scripts and eval cases; no cluster needed
 make lint                   # ruff on the Python code; no cluster needed
@@ -62,7 +62,20 @@ make eval                   # attack suite; agent cases spend Gemini quota
 make down                   # deletes the cluster, asks first
 ```
 
-`make up` is idempotent and reuses an existing cluster. On a cluster that already has kagent, it leaves kagent alone.
+`make up` is idempotent and reuses an existing cluster. On a cluster that already has kagent, it leaves kagent alone. Without a Gemini key support-agent starts but cannot answer. To add the key later, export it and run `make up` again.
+
+### Choosing a model
+
+The ModelConfig `examples-model-config` is for agents that should run without a key. It uses the mock LLM by default. To use a real model, give the base URL of an OpenAI-compatible API:
+
+```bash
+export MODEL_KEY=...        # optional, stored in a Secret and never printed
+MODEL_URL=https://api.openai.com/v1 MODEL_NAME=gpt-4o-mini make model
+unset MODEL_KEY
+make model                  # back to the mock LLM
+```
+
+Agents that name this ModelConfig restart with the new model on their own. The URL must be public https on port 443, because NetworkPolicy blocks everything else. `make up` also runs `make model`, so set the same variables there to keep a real model. support-agent does not use this setting. It stays on Gemini, so the attack suite results stay valid.
 
 ## How a developer adds an agent
 

@@ -1,5 +1,6 @@
 # paddock: one command to bring up the stack on kind.
 #   make up     build and deploy everything (idempotent; reuses an existing cluster)
+#   make model  choose the model for the example agents: the mock LLM, or MODEL_URL, MODEL_NAME and MODEL_KEY
 #   make static check manifests, image tags, version pins, Python, scripts and eval cases (no cluster; CI runs this too)
 #   make lint   run ruff on the Python code (no cluster; CI runs this too)
 #   make test   prove isolation, agent and customer identity, resume, refund idempotency and the mock LLM (no model calls)
@@ -29,15 +30,14 @@ IMAGES := $(TOOLS_IMAGE) $(SESSIONLOG_IMAGE) $(IDENTITY_PROXY_IMAGE) $(STS_IMAGE
 RUFF_VERSION := 0.17.6
 PY := uv run --quiet --with httpx==0.28.1 --with pyyaml==6.0.3 --with pyjwt==2.15.1 --with cryptography==51.0.1 python
 
-.PHONY: up check cluster context kagent gateway spire images paddock wait migrate static lint test eval down
+.PHONY: up check cluster context kagent gateway spire images paddock model wait migrate static lint test eval down
 
-up: check cluster kagent gateway spire images paddock wait migrate
+up: check cluster kagent gateway spire images paddock model wait migrate
 	@echo "paddock is up on $(CTX). Next: make test, then make eval."
 
 check:
 	@for t in docker kind kubectl helm uv openssl; do command -v $$t >/dev/null || { echo "missing: $$t"; exit 1; }; done
 	@docker info >/dev/null 2>&1 || { echo "Docker is not running"; exit 1; }
-	@[ -n "$${GOOGLE_API_KEY:-}" ] || { echo "GOOGLE_API_KEY is not set"; exit 1; }
 
 # Creating the cluster if needed and pointing kubectl at it
 cluster:
@@ -49,12 +49,14 @@ context:
 	@cur=$$(kubectl config current-context 2>/dev/null || true); [ "$$cur" = "$(CTX)" ] || \
 	  { echo "kubectl context is '$$cur', expected $(CTX). Run: kubectl config use-context $(CTX)"; exit 1; }
 
-# Installing kagent only on a cluster without it; an existing install is left as it is
+# Installing kagent only on a cluster without it; an existing install is left as it is.
+# Without GOOGLE_API_KEY the Secret holds "not-set", so support-agent still starts.
 kagent:
 	@if $(H) status kagent -n kagent >/dev/null 2>&1; then echo "kagent already installed, leaving it as is"; else \
 	  $(H) upgrade --install kagent-crds oci://ghcr.io/kagent-dev/kagent/helm/kagent-crds --version $(KAGENT_VERSION) -n kagent --create-namespace && \
 	  $(H) upgrade --install kagent oci://ghcr.io/kagent-dev/kagent/helm/kagent --version $(KAGENT_VERSION) -n kagent \
-	    -f deploy/kagent/values.yaml -f <(printf 'providers:\n  gemini:\n    apiKey: "%s"\n' "$$GOOGLE_API_KEY") --wait --timeout 10m; fi
+	    -f deploy/kagent/values.yaml -f <(printf 'providers:\n  gemini:\n    apiKey: "%s"\n' "$${GOOGLE_API_KEY:-not-set}") --wait --timeout 10m; fi
+	scripts/gemini-key.sh
 
 gateway:
 	$(K) apply --server-side --force-conflicts -f https://github.com/kubernetes-sigs/gateway-api/releases/download/$(GWAPI_VERSION)/standard-install.yaml >/dev/null
@@ -81,6 +83,10 @@ paddock:
 	$(K) apply -f deploy/60-sessionlog-db.yaml -f deploy/20-gateway.yaml -f deploy/30-mcp-route.yaml -f deploy/40-tool-policy.yaml
 	$(K) apply -f deploy/80-gateway-identity.yaml -f deploy/50-netpol.yaml
 	$(K) apply -f agents/paddock-model-config.yaml -f agents/support-agent.yaml
+
+# The mock LLM unless MODEL_URL is set; see scripts/examples-model.sh
+model: context
+	scripts/examples-model.sh
 
 wait:
 	$(K) rollout status deploy/paddock-sts -n paddock --timeout=180s

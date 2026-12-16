@@ -1,0 +1,16 @@
+# Model for the example agents. This file is the default: the mock LLM (deploy/95-mock-llm.yaml), no API key.
+# `make model` applies it, or points it at a real model when MODEL_URL is set (scripts/examples-model.sh).
+# support-agent does not use it. It stays on paddock-model-config, so the attack suite results stay valid.
+apiVersion: kagent.dev/v1alpha2
+kind: ModelConfig
+metadata:
+  name: examples-model-config
+  namespace: kagent
+spec:
+  provider: OpenAI
+  model: paddock-mock
+  # kagent does not start an OpenAI agent without a key. The script stores "not-set" when there is none.
+  apiKeySecret: examples-model-key
+  apiKeySecretKey: OPENAI_API_KEY
+  openAI:
+    baseUrl: http://paddock-mock-llm.paddock:8080/v1
