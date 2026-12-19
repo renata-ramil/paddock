@@ -79,12 +79,13 @@ Agents that name this ModelConfig restart with the new model on their own. The U
 
 ### Try an example
 
-These small agents run on the mock LLM, with no key. Ask both the same question to see that each gets only its own tools.
+These small agents run on the mock LLM, with no key. Ask them the same question to see that each gets only its own tools. `refund-desk` also shows that asking twice refunds once.
 
 | Example | Tool it may call |
 | --- | --- |
 | [`examples/order-status`](examples/order-status/README.md) | `list_orders` |
 | [`examples/account-info`](examples/account-info/README.md) | `get_profile` |
+| [`examples/refund-desk`](examples/refund-desk/README.md) | `list_orders`, `refund_order` |
 
 ## How a developer adds an agent
 

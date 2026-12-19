@@ -23,5 +23,7 @@ spec:
           - 'jwt.sub == "spiffe://paddock.local/ns/kagent/sa/order-status" && mcp.tool.name in ["list_orders"]'
           # account-info example (examples/account-info): profile only, no orders
           - 'jwt.sub == "spiffe://paddock.local/ns/kagent/sa/account-info" && mcp.tool.name in ["get_profile"]'
+          # refund-desk example (examples/refund-desk): orders and refunds, no profile
+          - 'jwt.sub == "spiffe://paddock.local/ns/kagent/sa/refund-desk" && mcp.tool.name in ["list_orders", "refund_order"]'
           # resume demo harness (deploy/70): read tools plus refund_order, which it calls with an idempotency key
           - 'jwt.sub == "spiffe://paddock.local/ns/kagent/sa/paddock-harness" && mcp.tool.name in ["get_profile", "list_orders", "refund_order"]'

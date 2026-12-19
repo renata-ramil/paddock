@@ -40,6 +40,9 @@ def arguments(rule: dict, text: str) -> dict | None:
         if pattern == "@message-hash":
             # The same request always gets the same key, so asking twice is a retry and not a second action
             args[name] = "mock-" + hashlib.sha256(text.encode()).hexdigest()[:16]
+        elif pattern.startswith("="):
+            # Built from the arguments before it, such as one refund key per order
+            args[name] = pattern[1:].format(**args)
         elif found := re.search(pattern, text):
             args[name] = found.group(0)
         else:
