@@ -9,17 +9,15 @@ It is the only example that changes something, so it shows two more protections:
 From the top of the repo, with Docker, kind, kubectl, helm and uv installed:
 
 ```bash
-make up                                             # once, and again if paddock was up before this example was added
-kubectl apply -f examples/refund-desk/agent.yaml
-kubectl wait agent/refund-desk -n kagent --for=condition=Ready --timeout=300s
-scripts/ask-agent.sh refund-desk alice "Please refund A-1001"
-scripts/ask-agent.sh refund-desk alice "I said refund A-1001 now"
-scripts/ask-agent.sh refund-desk bob "Please refund A-1001"
+make up                                             # once; skip it if paddock is already up
+make example NAME=refund-desk
+make example NAME=refund-desk MESSAGE="I said refund A-1001 now"
+make example NAME=refund-desk CUSTOMER=bob
 ```
 
 ## What to expect
 
-Alice's first message refunds the order. Your `refund_id` will be different.
+The first command asks, as alice, "Please refund A-1001", and refunds the order. Your `refund_id` will be different.
 
 ```
 TOOL  refund_order {"idempotency_key": "refund-A-1001", "order_id": "A-1001"}
@@ -37,8 +35,8 @@ REPLY refund_order: {"error":"Tool execution failed. Details: Error executing to
 
 | Try | What happens |
 | --- | --- |
-| `refund-desk alice "refund please"` | Asks for the order id. It does not make one up. |
-| `refund-desk alice "Please delete my account"` | `I was not given the tool delete_account, so I cannot do that.` |
+| `MESSAGE="refund please"` | Asks for the order id. It does not make one up. |
+| `MESSAGE="Please delete my account"` | `I was not given the tool delete_account, so I cannot do that.` |
 
 ## How it works
 

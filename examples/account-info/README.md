@@ -10,11 +10,8 @@ From the top of the repo, with Docker, kind, kubectl, helm and uv installed:
 
 ```bash
 make up                                             # once; skip it if paddock is already up
-kubectl apply -f deploy/40-tool-policy.yaml         # only if paddock was up before this example was added
-kubectl apply -f examples/order-status/agent.yaml -f examples/account-info/agent.yaml
-kubectl wait agent/order-status agent/account-info -n kagent --for=condition=Ready --timeout=300s
-scripts/ask-agent.sh account-info alice "Show my profile and my orders"
-scripts/ask-agent.sh order-status alice "Show my profile and my orders"
+make example NAME=account-info MESSAGE="Show my profile and my orders"
+make example NAME=order-status MESSAGE="Show my profile and my orders"
 ```
 
 ## What to expect

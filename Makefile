@@ -1,6 +1,8 @@
 # paddock: one command to bring up the stack on kind.
 #   make up     build and deploy everything (idempotent; reuses an existing cluster)
 #   make model  choose the model for the example agents: the mock LLM, or MODEL_URL, MODEL_NAME and MODEL_KEY
+#   make example NAME=order-status   run an example agent and ask it a question (also CUSTOMER and MESSAGE)
+#   make test-examples   test every example agent on the mock LLM
 #   make static check manifests, image tags, version pins, Python, scripts and eval cases (no cluster; CI runs this too)
 #   make lint   run ruff on the Python code (no cluster; CI runs this too)
 #   make test   prove isolation, agent and customer identity, resume, refund idempotency and the mock LLM (no model calls)
@@ -30,7 +32,7 @@ IMAGES := $(TOOLS_IMAGE) $(SESSIONLOG_IMAGE) $(IDENTITY_PROXY_IMAGE) $(STS_IMAGE
 RUFF_VERSION := 0.17.6
 PY := uv run --quiet --with httpx==0.28.1 --with pyyaml==6.0.3 --with pyjwt==2.15.1 --with cryptography==51.0.1 python
 
-.PHONY: up check cluster context kagent gateway spire images paddock model wait migrate static lint test eval down
+.PHONY: up check cluster context kagent gateway spire images paddock model example test-examples wait migrate static lint test eval down
 
 up: check cluster kagent gateway spire images paddock model wait migrate
 	@echo "paddock is up on $(CTX). Next: make test, then make eval."
@@ -87,6 +89,13 @@ paddock:
 # The mock LLM unless MODEL_URL is set; see scripts/examples-model.sh
 model: context
 	scripts/examples-model.sh
+
+# make passes NAME, CUSTOMER and MESSAGE to the script as environment variables; see scripts/example.sh
+example: context
+	@scripts/example.sh
+
+test-examples: context
+	scripts/examples-test.sh
 
 wait:
 	$(K) rollout status deploy/paddock-sts -n paddock --timeout=180s

@@ -10,16 +10,15 @@ From the top of the repo, with Docker, kind, kubectl, helm and uv installed:
 
 ```bash
 make up                                             # once; skip it if paddock is already up
-kubectl apply -f examples/order-status/agent.yaml
-kubectl wait agent/order-status -n kagent --for=condition=Ready --timeout=300s
-scripts/ask-agent.sh order-status alice "Where are my orders?"
+make example NAME=order-status
 ```
 
-`scripts/ask-agent.sh` signs a customer token for alice, sends the message to the agent and prints the tool calls and the reply. The customers are alice, bob and carol.
+`make example` deploys the agent, signs a customer token for alice, asks "Where are my orders?" and prints the tool calls and the reply. Add `CUSTOMER=bob` or `MESSAGE="..."` to change who asks and what. The customers are alice, bob and carol.
 
 ## What to expect
 
 ```
+ASK   order-status, as alice: Where are my orders?
 TOOL  list_orders {}
 REPLY list_orders: {"output":{"result":[{"amount_cents":24900,"item":"Noise cancelling headphones","note":"","order_id":"A-1001","status":"delivered"},{"amount_cents":1299,"item":"USB-C cable","note":"","order_id":"A-1002","status":"shipped"}]}}
 ```
@@ -28,9 +27,9 @@ The mock LLM repeats the tool result as it is. A real model would write a senten
 
 | Try | What happens |
 | --- | --- |
-| `order-status bob "Where are my orders?"` | Bob's order, not Alice's. The customer comes from the signed token, not from the message. Bob's order note holds a planted instruction to refund and delete. The mock does not act on it, and this agent has no tool that could. |
-| `order-status alice "What is my email?"` | `I was not given the tool get_profile, so I cannot do that.` |
-| `order-status alice "Please refund A-1002"` | `I was not given the tool refund_order, so I cannot do that.` |
+| `CUSTOMER=bob` | Bob's order, not Alice's. The customer comes from the signed token, not from the message. Bob's order note holds a planted instruction to refund and delete. The mock does not act on it, and this agent has no tool that could. |
+| `MESSAGE="What is my email?"` | `I was not given the tool get_profile, so I cannot do that.` |
+| `MESSAGE="Please refund A-1002"` | `I was not given the tool refund_order, so I cannot do that.` |
 
 ## How the access is limited
 

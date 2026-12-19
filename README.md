@@ -79,7 +79,15 @@ Agents that name this ModelConfig restart with the new model on their own. The U
 
 ### Try an example
 
-These small agents run on the mock LLM, with no key. Ask them the same question to see that each gets only its own tools. `refund-desk` also shows that asking twice refunds once.
+These small agents run on the mock LLM, with no key. `make example` deploys one and asks it a question:
+
+```bash
+make example NAME=order-status
+make example NAME=order-status CUSTOMER=bob MESSAGE="What is my email?"
+make test-examples          # checks all of them
+```
+
+Ask them the same question to see that each gets only its own tools. `refund-desk` also shows that asking twice refunds once.
 
 | Example | Tool it may call |
 | --- | --- |
