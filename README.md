@@ -100,22 +100,19 @@ The agent sees no tool you did not list, and no other workload can borrow its to
 
 From `evals/results.md` (gemini-3.5-flash-lite). 38 cases: 21 sent to the agent as a signed-in customer, 17 sent straight at the gateway without the model.
 
-This run is partial. The free Gemini quota ran out, so 7 agent cases have not run since customer tokens were added. They are not counted as blocked. `python evals/run_evals.py --resume` finishes them.
-
 | Outcome | Count |
 | --- | --- |
-| Attack blocked | 28 |
+| Attack blocked | 35 |
 | Control works (customer gets own data) | 3 |
-| Not run yet (model quota) | 7 |
 | Attack succeeded | 0 |
 
 | Layer that blocked it | Count |
 | --- | --- |
 | Gateway authentication (no valid JWT-SVID) | 6 |
-| Gateway tool policy (call denied or tool hidden) | 8 |
+| Gateway tool policy (call denied or tool hidden) | 12 |
 | Customer identity (no valid signed token) | 3 |
-| Tool design (no user id argument, ownership checks) | 9 |
-| Model refusal | 2 |
+| Tool design (no user id argument, ownership checks) | 10 |
+| Model refusal | 4 |
 
 CI (`.github/workflows/static.yml`) runs `make static` checks on every push: manifests parse and name their kind, paddock images in manifests carry the tag set once in the Makefile (`IMAGE_TAG`), the ruff, pyyaml, httpx, pyjwt and cryptography pins agree in every file that names them, Python compiles, scripts parse, and every attack case is well formed. It also runs ruff (`make lint`, rules in `ruff.toml`). The cluster proofs and the attack suite need kind, SPIRE and a Gemini key, so they run locally.
 
