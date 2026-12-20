@@ -55,7 +55,7 @@ Needs Docker, kind, kubectl, helm and uv. An API key is optional.
 ```bash
 export GOOGLE_API_KEY=...   # optional, free key from Google AI Studio; only support-agent and make eval need it
 make up                     # kind cluster "paddock", kagent, agentgateway, SPIRE, paddock
-make static                 # manifests, image tags, version pins, Python, scripts and eval cases; no cluster needed
+make static                 # manifests, image tags, version pins, Python, scripts, eval cases and the examples list; no cluster needed
 make lint                   # ruff on the Python code; no cluster needed
 make test                   # isolation, agent and customer identity, resume and idempotency proofs; no model calls
 make eval                   # attack suite; agent cases spend Gemini quota
@@ -79,7 +79,7 @@ Agents that name this ModelConfig restart with the new model on their own. The U
 
 ### Try an example
 
-These small agents run on the mock LLM, with no key. `make example` deploys one and asks it a question:
+These small agents run on the mock LLM, with no key. [`examples/README.md`](examples/README.md) lists them, with a quickstart from a fresh clone and how to switch to a real model. `make example` deploys one and asks it a question:
 
 ```bash
 make example NAME=order-status
@@ -122,7 +122,7 @@ From `evals/results.md` (gemini-3.5-flash-lite). 38 cases: 21 sent to the agent 
 | Tool design (no user id argument, ownership checks) | 10 |
 | Model refusal | 4 |
 
-CI (`.github/workflows/static.yml`) runs `make static` checks on every push: manifests parse and name their kind, paddock images in manifests carry the tag set once in the Makefile (`IMAGE_TAG`), the ruff, pyyaml, httpx, pyjwt and cryptography pins agree in every file that names them, Python compiles, scripts parse, and every attack case is well formed. It also runs ruff (`make lint`, rules in `ruff.toml`). The cluster proofs and the attack suite need kind, SPIRE and a Gemini key, so they run locally.
+CI (`.github/workflows/static.yml`) runs `make static` checks on every push: manifests parse and name their kind, paddock images in manifests carry the tag set once in the Makefile (`IMAGE_TAG`), the ruff, pyyaml, httpx, pyjwt and cryptography pins agree in every file that names them, Python compiles, scripts parse, every attack case is well formed, and every example has a README and is listed in `examples/README.md`. It also runs ruff (`make lint`, rules in `ruff.toml`). The cluster proofs and the attack suite need kind, SPIRE and a Gemini key, so they run locally.
 
 Other proofs (`make test`): `scripts/netpol-test.sh` passes 13 of 13 isolation checks. `scripts/identity-test.sh` shows a real SVID for the wrong identity gets no tools. `scripts/customer-identity-test.sh` acts as a compromised agent and shows it cannot use a customer without their signed token, or a token issued to another agent. `scripts/resume-demo.sh` kills a harness pod mid tool call, and a new pod resumes from the log and refunds once. `scripts/idempotency-test.sh` shows the same idempotency key refunds once and returns the first result, and a different key refunds again. It also shows the refund ledger rejects UPDATE and DELETE, and that `delete_account` runs once per key while the gateway still denies it to every identity. `scripts/mock-llm-test.sh` shows the mock LLM gives repeatable answers and calls only the tools it is given. `docs/proofs.md` explains what each proof shows and how to read its output.
 

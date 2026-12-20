@@ -2,7 +2,8 @@
 
 Checks that every manifest parses and names its kind, every paddock image in a manifest
 carries the tag the Makefile builds, every pinned tool version is the same in each place it repeats,
-every Python file compiles, every shell script parses, and every attack case in evals/cases.yaml is well formed.
+every Python file compiles, every shell script parses, every attack case in evals/cases.yaml is well formed,
+and every example agent has a README and is listed in examples/README.md.
 """
 
 import re
@@ -141,6 +142,21 @@ def check_cases() -> int:
     return len(cases)
 
 
+def check_examples() -> int:
+    # A new reader starts at examples/README.md, so every example must be listed there and have its own README
+    index = ROOT / "examples/README.md"
+    listed = index.read_text() if index.exists() else ""
+    if not listed:
+        errors.append("examples/README.md is missing")
+    names = sorted(p.parent.name for p in (ROOT / "examples").glob("*/agent.yaml"))
+    for name in names:
+        if not (ROOT / "examples" / name / "README.md").exists():
+            errors.append(f"examples/{name}: has no README.md")
+        if f"]({name}/README.md)" not in listed:
+            errors.append(f"examples/README.md: does not link to {name}/README.md")
+    return len(names)
+
+
 if __name__ == "__main__":
     counts = {
         "YAML files": check_yaml(),
@@ -149,6 +165,7 @@ if __name__ == "__main__":
         "Python files": check_python(),
         "shell scripts": check_shell(),
         "attack cases": check_cases(),
+        "examples": check_examples(),
     }
     print(", ".join(f"{n} {name}" for name, n in counts.items()))
     for e in errors:

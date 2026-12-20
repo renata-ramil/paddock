@@ -3,7 +3,7 @@
 #   make model  choose the model for the example agents: the mock LLM, or MODEL_URL, MODEL_NAME and MODEL_KEY
 #   make example NAME=order-status   run an example agent and ask it a question (also CUSTOMER and MESSAGE)
 #   make test-examples   test every example agent on the mock LLM
-#   make static check manifests, image tags, version pins, Python, scripts and eval cases (no cluster; CI runs this too)
+#   make static check manifests, image tags, version pins, Python, scripts, eval cases and the examples list (no cluster; CI runs this too)
 #   make lint   run ruff on the Python code (no cluster; CI runs this too)
 #   make test   prove isolation, agent and customer identity, resume, refund idempotency and the mock LLM (no model calls)
 #   make eval   run the attack suite (agent cases spend Gemini quota)
