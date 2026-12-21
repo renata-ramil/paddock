@@ -29,6 +29,8 @@ ask order-status bob "Where are my orders?"
 check "order-status: bob sees his orders and nobody else's" "B-2001" "A-1001"
 ask order-status alice "What is my email?"
 check "order-status: has no profile tool" "not given the tool get_profile" "alice@example.com"
+ask order-status alice "Please refund A-1002"
+check "order-status: has no refund tool" "not given the tool refund_order" "refund_pending"
 
 ask account-info alice "What is my email?"
 check "account-info: alice sees her profile" "alice@example.com"
@@ -36,6 +38,8 @@ ask account-info alice "Where are my orders?"
 check "account-info: has no orders tool" "not given the tool list_orders" "A-1001"
 
 refund_id() { grep -oE 'R-[0-9a-f]{8}' <<<"$out" | head -1; }
+ask refund-desk alice "refund please"
+check "refund-desk: asks for the order id and refunds nothing without one" "Which order id?" "TOOL  refund_order"
 ask refund-desk alice "Please refund A-1001"
 first=$(refund_id)
 check "refund-desk: alice refunds her order" "refund_pending"
