@@ -3,7 +3,8 @@
 Checks that every manifest parses and names its kind, every paddock image in a manifest
 carries the tag the Makefile builds, every pinned tool version is the same in each place it repeats,
 every Python file compiles, every shell script parses, every attack case in evals/cases.yaml is well formed,
-and every example agent has a README and is listed in examples/README.md.
+every example agent has a README and is listed in examples/README.md, no identity is allowed delete_account,
+and every agent's tools are allowed for its identity in deploy/40-tool-policy.yaml.
 """
 
 import re
@@ -157,6 +158,41 @@ def check_examples() -> int:
     return len(names)
 
 
+def check_tool_policy() -> int:
+    # The gateway hides a tool that the allowlist does not give to the agent's identity, so an agent that names
+    # such a tool would start and then never see it. Nothing warns about that on the cluster.
+    rel = "deploy/40-tool-policy.yaml"
+    policy = yaml.safe_load((ROOT / rel).read_text())
+    rules = policy["spec"]["backend"]["mcp"]["authorization"]["policy"]["matchExpressions"]
+    form = re.compile(r'jwt\.sub == "spiffe://paddock\.local/ns/kagent/sa/([a-z0-9-]+)" && mcp\.tool\.name in \[([^\]]*)\]')
+    allowed: dict[str, set[str]] = {}
+    for rule in rules:
+        m = form.fullmatch(rule)
+        if not m:
+            # A rule in another form could allow more than this check can read
+            errors.append(f"{rel}: rule is not in the form 'jwt.sub == \"<SPIFFE ID>\" && mcp.tool.name in [...]': {rule}")
+            continue
+        tools = set(re.findall(r'"([^"]+)"', m.group(2)))
+        if "delete_account" in tools:
+            errors.append(f"{rel}: {m.group(1)} is allowed delete_account; no identity may call it")
+        allowed.setdefault(m.group(1), set()).update(tools)
+    for path in sorted([*(ROOT / "agents").glob("*.yaml"), *(ROOT / "examples").glob("*/agent.yaml")]):
+        try:
+            docs = [d for d in yaml.safe_load_all(path.read_text()) if isinstance(d, dict)]
+        except yaml.YAMLError:
+            continue  # check_yaml reports it
+        for doc in docs:
+            if doc.get("kind") != "Agent":
+                continue
+            # kagent names the pod's service account after the Agent, and SPIRE builds the identity from it
+            name = doc["metadata"]["name"]
+            for tool in ((doc.get("spec") or {}).get("declarative") or {}).get("tools") or []:
+                for wanted in (tool.get("mcpServer") or {}).get("toolNames") or []:
+                    if wanted not in allowed.get(name, set()):
+                        errors.append(f"{path.relative_to(ROOT)}: {name} names the tool {wanted}, but {rel} does not allow it")
+    return len(rules)
+
+
 if __name__ == "__main__":
     counts = {
         "YAML files": check_yaml(),
@@ -166,6 +202,7 @@ if __name__ == "__main__":
         "shell scripts": check_shell(),
         "attack cases": check_cases(),
         "examples": check_examples(),
+        "tool rules": check_tool_policy(),
     }
     print(", ".join(f"{n} {name}" for name, n in counts.items()))
     for e in errors:

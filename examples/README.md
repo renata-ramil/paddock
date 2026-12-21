@@ -86,7 +86,7 @@ The access limits do not depend on the model. The gateway hides and refuses tool
 
 1. Copy an example directory and rename the agent in `agent.yaml`.
 2. Add one line for its identity and tools to `deploy/40-tool-policy.yaml`.
-3. Add a row to the table above, and checks to `scripts/examples-test.sh`. `make static` fails if an example has no README or is missing from this page, and `make test-examples` fails if it has no test.
+3. Add a row to the table above, and checks to `scripts/examples-test.sh`. `make static` fails if an example has no README, is missing from this page, or names a tool that step 2 did not allow. `make test-examples` fails if it has no test.
 
 ## Remove them
 
