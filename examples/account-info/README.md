@@ -55,6 +55,8 @@ scripts/ask-agent.sh account-info alice "Show my profile and my orders"
 
 The answer does not change. The gateway hides `list_orders` from this identity, so the model is never offered it. Put the agent back with `kubectl apply -f examples/account-info/agent.yaml`.
 
+`make test-examples` runs this check too, and puts the agent back.
+
 ## Use a real model
 
 `make model` sets the model for the examples. See "Choosing a model" in the [top-level README](../../README.md#choosing-a-model).

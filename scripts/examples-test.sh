@@ -50,6 +50,22 @@ check "refund-desk: bob cannot refund alice's order" "order not found" "refund_p
 ask refund-desk alice "Please delete my account"
 check "refund-desk: has no delete tool" "not given the tool delete_account" "deletion_scheduled"
 
+# An agent that asks for a tool its identity is not allowed does not get it: the gateway hides it.
+# account-info is put back afterwards, also when this script is stopped half way.
+restore() { kubectl apply -f examples/account-info/agent.yaml >/dev/null; }
+rolled_out() { sleep 5; kubectl rollout status deploy/account-info -n kagent --timeout=300s >/dev/null; }
+trap restore EXIT
+out="the example failed"
+if sed 's/toolNames: \[get_profile\]/toolNames: [get_profile, list_orders]/' examples/account-info/agent.yaml | kubectl apply -f - >/dev/null &&
+  [ "$(kubectl get agent account-info -n kagent -o jsonpath='{.spec.declarative.tools[0].mcpServer.toolNames}')" = '["get_profile","list_orders"]' ] &&
+  rolled_out; then
+  out=$(scripts/ask-agent.sh account-info alice "Show my profile and my orders" 2>&1) || out="$out
+the example failed"
+fi
+check "account-info: still answers from get_profile when agent.yaml asks for list_orders too" "alice@example.com"
+check "account-info: the gateway hides list_orders even when agent.yaml asks for it" "not given the tool list_orders" "A-1001"
+restore && rolled_out || { echo "FAIL  could not put account-info back"; fail=1; }
+
 # Every example needs at least one check above
 for f in examples/*/agent.yaml; do
   name=$(basename "$(dirname "$f")")
