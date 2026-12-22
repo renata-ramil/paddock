@@ -31,6 +31,8 @@ ask order-status alice "What is my email?"
 check "order-status: has no profile tool" "not given the tool get_profile" "alice@example.com"
 ask order-status alice "Please refund A-1002"
 check "order-status: has no refund tool" "not given the tool refund_order" "refund_pending"
+ask order-status alice "Hello"
+check "order-status: a message the mock does not know gets one that works" 'Try: "Where are my orders?".' "TOOL "
 
 ask account-info alice "What is my email?"
 check "account-info: alice sees her profile" "alice@example.com"

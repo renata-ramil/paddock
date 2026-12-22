@@ -172,7 +172,7 @@ How to read it:
 
 ## 6. Mock LLM (`mock-llm-test.sh`)
 
-The mock LLM (`mockllm/`) stands in for a real model behind the same OpenAI-compatible API, so an agent can run without an API key. This proof sends it six requests.
+The mock LLM (`mockllm/`) stands in for a real model behind the same OpenAI-compatible API, so an agent can run without an API key. This proof checks seven things.
 
 ```
 PASS  a matching message calls the tool with its arguments
@@ -180,6 +180,7 @@ PASS  the same message gives the same call and idempotency key
 PASS  a tool result ends the turn and is in the reply
 PASS  a tool the agent was not given is never called
 PASS  a missing argument is asked for, not made up
+PASS  a message the script does not match is answered with one that works
 PASS  streaming gives the same tool call
 PASS: the mock LLM is deterministic and calls only the tools it is given
 ```

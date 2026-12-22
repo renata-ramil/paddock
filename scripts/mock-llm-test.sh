@@ -34,6 +34,8 @@ check("a tool result ends the turn and is in the reply", done["finish_reason"] =
 denied = ask([user], TOOLS[:1])["message"]
 check("a tool the agent was not given is never called", "tool_calls" not in denied and "not given the tool refund_order" in denied["content"])
 check("a missing argument is asked for, not made up", "Which order id?" in (ask([{"role": "user", "content": "refund please"}])["message"]["content"] or ""))
+hint = ask([{"role": "user", "content": "Hello"}], TOOLS[:1])["message"]["content"] or ""
+check("a message the script does not match is answered with one that works", 'Try: "Where are my orders?".' in hint and "refund" not in hint)
 
 lines = [line[6:] for line in post([user], stream=True).splitlines() if line.startswith("data: ")]
 deltas = [json.loads(line)["choices"][0]["delta"] for line in lines[:-1]]
@@ -42,7 +44,7 @@ check("streaming gives the same tool call", lines[-1] == "[DONE]" and [c["functi
 PY
 )
 echo "$out"
-if [ "$(echo "$out" | grep -c '^PASS')" = 6 ] && ! echo "$out" | grep -q '^FAIL'; then
+if [ "$(echo "$out" | grep -c '^PASS')" = 7 ] && ! echo "$out" | grep -q '^FAIL'; then
   echo "PASS: the mock LLM is deterministic and calls only the tools it is given"
 else
   echo "FAIL"; exit 1

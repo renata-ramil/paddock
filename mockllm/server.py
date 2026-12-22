@@ -73,7 +73,10 @@ def decide(messages: list[dict], offered: set[str]) -> tuple[str, dict | None]:
             continue
         return "", {"name": rule["tool"], "arguments": json.dumps(args)}
     if not lines:
-        lines.append("I am a scripted mock model. My tools: " + (", ".join(sorted(offered)) or "none") + ".")
+        # Naming a message that works, so a reader is not left guessing the script's keywords
+        hints = [f'"{rule["try"]}"' for rule in SCRIPT if rule["tool"] in offered and "try" in rule]
+        advice = f"Try: {', '.join(hints)}." if hints else "I was given no tool my script knows."
+        lines.append(f"I am a scripted mock model and nothing in my script matches that. {advice}")
     return "\n".join(lines), None
 
 

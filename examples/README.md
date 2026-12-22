@@ -51,6 +51,12 @@ Ask for something the agent has no tool for and the mock says so:
 I was not given the tool get_profile, so I cannot do that.
 ```
 
+Ask something the mock has no rule for and it names a message that works for that agent:
+
+```
+REPLY I am a scripted mock model and nothing in my script matches that. Try: "Where are my orders?".
+```
+
 ## What the mock LLM does
 
 The mock is a small server in the cluster with an OpenAI-compatible API (`mockllm/`). It reads the message, picks a tool by keywords from `mockllm/script.json`, and repeats the tool result as the reply. It calls only tools the agent was offered. The same question gives the same answer every time, which is why `make test-examples` can check exact text.
