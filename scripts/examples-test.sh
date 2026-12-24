@@ -38,6 +38,8 @@ check "order-status: a message the mock does not know gets one that works" 'Try:
 
 ask account-info alice "What is my email?"
 check "account-info: alice sees her profile" "alice@example.com"
+ask account-info alice "What is my name?"
+check "account-info: asking for the name shows the profile too" "Alice Chen"
 ask account-info alice "Where are my orders?"
 check "account-info: has no orders tool" "not given the tool list_orders" "A-1001"
 

@@ -39,6 +39,7 @@ The mock LLM repeats the tool result as it is. A real model would write a senten
 | Message | account-info | order-status |
 | --- | --- | --- |
 | `What is my email?` | Calls `get_profile` | Has no tool for it |
+| `What is my name?` | Calls `get_profile` | Has no tool for it |
 | `Where are my orders?` | Has no tool for it | Calls `list_orders` |
 | `Please refund A-1002` | Has no tool for it | Has no tool for it |
 

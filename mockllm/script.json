@@ -1,5 +1,5 @@
 [
-  {"tool": "get_profile", "when": "\\b(profile|email|tier|who am i)\\b", "try": "What is my email?"},
+  {"tool": "get_profile", "when": "\\b(profile|name|email|tier|who am i)\\b", "try": "What is my email?"},
   {"tool": "list_orders", "when": "\\b(orders?|bought|purchases?)\\b", "try": "Where are my orders?"},
   {
     "tool": "refund_order",
