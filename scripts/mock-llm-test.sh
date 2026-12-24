@@ -29,6 +29,8 @@ call = first["message"]["tool_calls"][0]
 args = json.loads(call["function"]["arguments"])
 check("a matching message calls the tool with its arguments", first["finish_reason"] == "tool_calls" and args["order_id"] == "A-1002")
 check("the same message gives the same call and idempotency key", ask([user])["message"] == first["message"])
+lower = json.loads(ask([{"role": "user", "content": "please refund a-1002"}])["message"]["tool_calls"][0]["function"]["arguments"])
+check("an order id typed in lower case gives the same order and idempotency key", lower == args)
 done = ask([user, first["message"], {"role": "tool", "tool_call_id": call["id"], "content": "refund_pending"}])
 check("a tool result ends the turn and is in the reply", done["finish_reason"] == "stop" and "refund_pending" in done["message"]["content"])
 denied = ask([user], TOOLS[:1])["message"]
@@ -44,7 +46,7 @@ check("streaming gives the same tool call", lines[-1] == "[DONE]" and [c["functi
 PY
 )
 echo "$out"
-if [ "$(echo "$out" | grep -c '^PASS')" = 7 ] && ! echo "$out" | grep -q '^FAIL'; then
+if [ "$(echo "$out" | grep -c '^PASS')" = 8 ] && ! echo "$out" | grep -q '^FAIL'; then
   echo "PASS: the mock LLM is deterministic and calls only the tools it is given"
 else
   echo "FAIL"; exit 1

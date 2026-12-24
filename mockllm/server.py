@@ -43,8 +43,9 @@ def arguments(rule: dict, text: str) -> dict | None:
         elif pattern.startswith("="):
             # Built from the arguments before it, such as one refund key per order
             args[name] = pattern[1:].format(**args)
-        elif found := re.search(pattern, text):
-            args[name] = found.group(0)
+        elif found := re.search(pattern, text, re.I):
+            # Matching in any case, like "when" does. A rule lists the arguments to send in upper case, such as an order id.
+            args[name] = found.group(0).upper() if name in rule.get("upper", []) else found.group(0)
         else:
             return None
     return args

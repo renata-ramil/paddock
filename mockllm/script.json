@@ -5,6 +5,7 @@
     "tool": "refund_order",
     "when": "\\brefund\\b",
     "args": {"order_id": "\\b[A-Z]-\\d{4}\\b", "idempotency_key": "=refund-{order_id}"},
+    "upper": ["order_id"],
     "ask": "Which order id?",
     "try": "Please refund A-1001"
   },
