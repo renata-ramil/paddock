@@ -59,7 +59,7 @@ REPLY I am a scripted mock model and nothing in my script matches that. Try: "Wh
 
 ## What the mock LLM does
 
-The mock is a small server in the cluster with an OpenAI-compatible API (`mockllm/`). It reads the message, picks a tool by keywords from `mockllm/script.json`, and repeats the tool result as the reply. It calls only tools the agent was offered. The same question gives the same answer every time, which is why `make test-examples` can check exact text.
+The mock is a small server in the cluster with an OpenAI-compatible API (`mockllm/`). It reads the message, picks a tool by keywords from `mockllm/script.json`, and repeats the tool result as the reply. The keywords are plain words such as order, orders, email and refund. It calls only tools the agent was offered. The same question gives the same answer every time, which is why `make test-examples` can check exact text.
 
 It does not reason. To see how a real model behaves with the same tools and limits, switch the model.
 
