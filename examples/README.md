@@ -34,7 +34,7 @@ make example NAME=refund-desk MESSAGE="Please refund A-1001"
 ```
 
 - `NAME` is a directory here.
-- `CUSTOMER` is alice (default), bob or carol. The script signs a login token for that customer. The agent cannot name a customer on its own.
+- `CUSTOMER` is alice (default), bob or carol. The script signs a login token for that customer. The agent cannot name a customer on its own. Any other name stops with a message before anything is deployed.
 - `MESSAGE` is what to ask. Each example has a default.
 
 The output shows each tool call and the reply:

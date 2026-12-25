@@ -19,6 +19,11 @@ case "$name" in
 esac
 customer=${CUSTOMER:-alice}
 message=${MESSAGE:-$default}
+# The shop has three customers (tools/server.py). Stopping here on any other name, before anything is deployed
+case "$customer" in
+  alice | bob | carol) ;;
+  *) echo "CUSTOMER must be alice, bob or carol, in lower case. Got: $customer"; exit 1 ;;
+esac
 
 # Applying the allowlist too, so this works on a cluster that was up before the example was added
 kubectl apply -f deploy/40-tool-policy.yaml -f "examples/$name/agent.yaml" >/dev/null

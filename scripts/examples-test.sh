@@ -36,6 +36,11 @@ check "order-status: has no refund tool" "not given the tool refund_order" "refu
 ask order-status alice "Hello"
 check "order-status: a message the mock does not know gets one that works" 'Try: "Where are my orders?".' "TOOL "
 
+# A mistyped customer must stop the script, so here a run that goes through is the failure
+out=$(NAME=order-status CUSTOMER=Alice scripts/example.sh 2>&1) && out="$out
+the example failed"
+check "order-status: a customer the shop does not have is refused before anything is asked" "CUSTOMER must be alice, bob or carol" "ASK "
+
 ask account-info alice "What is my email?"
 check "account-info: alice sees her profile" "alice@example.com"
 ask account-info alice "What is my name?"
