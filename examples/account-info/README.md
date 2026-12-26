@@ -43,6 +43,8 @@ The mock LLM repeats the tool result as it is. A real model would write a senten
 | `Where are my orders?` | Has no tool for it | Calls `list_orders` |
 | `Please refund A-1002` | Has no tool for it | Has no tool for it |
 
+Add `CUSTOMER=bob` and the profile is Bob's. The customer comes from the signed token, not from the message.
+
 ## See the gateway enforce it
 
 `agent.yaml` lists the tools the agent asks for. `deploy/40-tool-policy.yaml` decides which ones `spiffe://paddock.local/ns/kagent/sa/account-info` gets. To see the difference, let the agent ask for `list_orders` too:
