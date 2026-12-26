@@ -4,7 +4,8 @@ It lets an agent run end to end with no API key and no cost. It is not a model: 
 the user's message call which tool. The same conversation always gets the same answer, so tests can rely on it.
 
   1. The last user message matches rules in the script, in order.
-  2. Each matching tool the agent was given is called once. A tool it was not given is never called.
+  2. Each matching tool the agent was given is called once, or once for each order id in the message.
+     A tool it was not given is never called.
   3. When every call has a result, the reply lists the results.
 """
 
@@ -33,22 +34,22 @@ def text_of(message: dict) -> str:
     return "\n".join(p.get("text", "") for p in content if isinstance(p, dict))
 
 
-def arguments(rule: dict, text: str) -> dict | None:
-    """Fill the rule's arguments from the user's message, or return None if one is not there."""
-    args = {}
+def arguments(rule: dict, text: str) -> list[dict]:
+    """Fill the rule's arguments from the user's message, once for each value found. Empty if one is not there."""
+    calls = [{}]
     for name, pattern in rule.get("args", {}).items():
         if pattern == "@message-hash":
             # The same request always gets the same key, so asking twice is a retry and not a second action
-            args[name] = "mock-" + hashlib.sha256(text.encode()).hexdigest()[:16]
+            calls = [{**args, name: "mock-" + hashlib.sha256(text.encode()).hexdigest()[:16]} for args in calls]
         elif pattern.startswith("="):
             # Built from the arguments before it, such as one refund key per order
-            args[name] = pattern[1:].format(**args)
-        elif found := re.search(pattern, text, re.I):
-            # Matching in any case, like "when" does. A rule lists the arguments to send in upper case, such as an order id.
-            args[name] = found.group(0).upper() if name in rule.get("upper", []) else found.group(0)
+            calls = [{**args, name: pattern[1:].format(**args)} for args in calls]
         else:
-            return None
-    return args
+            # Matching in any case, like "when" does. A rule lists the arguments to send in upper case, such as an order id.
+            found = [m.group(0).upper() if name in rule.get("upper", []) else m.group(0) for m in re.finditer(pattern, text, re.I)]
+            # A message that names two orders gets one call for each, in the order they were named
+            calls = [{**args, name: value} for args in calls for value in dict.fromkeys(found)]
+    return calls
 
 
 def decide(messages: list[dict], offered: set[str]) -> tuple[str, dict | None]:
@@ -59,20 +60,23 @@ def decide(messages: list[dict], offered: set[str]) -> tuple[str, dict | None]:
     text = text_of(messages[last_user])
     turn = messages[last_user + 1 :]
     names = {c["id"]: c["function"]["name"] for m in turn for c in m.get("tool_calls") or []}
+    called = list(names.values())
     results = [(names.get(m.get("tool_call_id"), "tool"), text_of(m)) for m in turn if m.get("role") == "tool"]
     lines = [f"{name}: {result}" for name, result in results]
 
     for rule in SCRIPT:
-        if not re.search(rule["when"], text, re.I) or rule["tool"] in names.values():
+        if not re.search(rule["when"], text, re.I):
             continue
         if rule["tool"] not in offered:
             lines.append(f"I was not given the tool {rule['tool']}, so I cannot do that.")
             continue
-        args = arguments(rule, text)
-        if args is None:
+        calls = arguments(rule, text)
+        if not calls:
             lines.append(f"I need more details to call {rule['tool']}. {rule.get('ask', '')}".strip())
             continue
-        return "", {"name": rule["tool"], "arguments": json.dumps(args)}
+        # Counting the calls already made this turn, so each one is made once
+        if called.count(rule["tool"]) < len(calls):
+            return "", {"name": rule["tool"], "arguments": json.dumps(calls[called.count(rule["tool"])])}
     if not lines:
         # Naming a message that works, so a reader is not left guessing the script's keywords
         hints = [f'"{rule["try"]}"' for rule in SCRIPT if rule["tool"] in offered and "try" in rule]
