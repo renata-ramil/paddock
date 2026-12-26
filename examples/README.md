@@ -90,9 +90,9 @@ The access limits do not depend on the model. The gateway hides and refuses tool
 
 ## Add your own
 
-1. Copy an example directory and rename the agent in `agent.yaml`.
+1. Copy an example directory and replace the old name everywhere in `agent.yaml`: the Agent, its two `paddock.dev/agent` labels and the RemoteMCPServer.
 2. Add one line for its identity and tools to `deploy/40-tool-policy.yaml`.
-3. Add a row to the table above, and checks to `scripts/examples-test.sh`. `make static` fails if an example has no README, is missing from this page, or names a tool that step 2 did not allow. `make test-examples` fails if it has no test.
+3. Add a row to the table above, and checks to `scripts/examples-test.sh`. `make static` fails if an example has no README, is missing from this page, still carries a name from the example it was copied from, or names a tool that step 2 did not allow. `make test-examples` fails if it has no test.
 
 ## Remove them
 

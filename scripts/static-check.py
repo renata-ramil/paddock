@@ -3,7 +3,7 @@
 Checks that every manifest parses and names its kind, every paddock image in a manifest
 carries the tag the Makefile builds, every pinned tool version is the same in each place it repeats,
 every Python file compiles, every shell script parses, every attack case in evals/cases.yaml is well formed,
-every example agent has a README and is listed in examples/README.md, no identity is allowed delete_account,
+every example agent has a README, is listed in examples/README.md and is named like its directory, no identity is allowed delete_account,
 and every agent's tools are allowed for its identity in deploy/40-tool-policy.yaml.
 """
 
@@ -155,7 +155,37 @@ def check_examples() -> int:
             errors.append(f"examples/{name}: has no README.md")
         if f"]({name}/README.md)" not in listed:
             errors.append(f"examples/README.md: does not link to {name}/README.md")
+    check_example_names(names)
     return len(names)
+
+
+def check_example_names(names: list[str]) -> None:
+    # An example is made by copying another one. `make example NAME=<directory>` waits for the Agent called <directory>,
+    # so a copy that keeps an old name would never be found, and applying it would replace the example it was copied from.
+    owner: dict[tuple, str] = {}
+    files = [(ROOT / "examples" / name / "agent.yaml", name) for name in names]
+    for path, name in [*files, *((p, None) for p in sorted((ROOT / "agents").glob("*.yaml")))]:
+        rel = str(path.relative_to(ROOT))
+        try:
+            docs = [d for d in yaml.safe_load_all(path.read_text()) if isinstance(d, dict) and isinstance(d.get("metadata"), dict)]
+        except yaml.YAMLError:
+            continue  # check_yaml reports it
+        for doc in docs:
+            key = (doc.get("kind"), doc["metadata"].get("namespace"), doc["metadata"].get("name"))
+            if key in owner:
+                errors.append(f"{rel}: {key[0]} {key[2]} is also in {owner[key]}; applying one file would replace the other")
+            owner.setdefault(key, rel)
+        if name is None:
+            continue
+        agents = [d for d in docs if d.get("kind") == "Agent"]
+        if [d["metadata"].get("name") for d in agents] != [name]:
+            errors.append(f"{rel}: needs one Agent, named {name} like its directory")
+            continue
+        # SPIRE and the NetworkPolicies select the pod by this label, so a pod without it gets no identity. Its value names the agent.
+        deployment = ((agents[0].get("spec") or {}).get("declarative") or {}).get("deployment") or {}
+        for where, labels in (("metadata.labels", agents[0]["metadata"].get("labels")), ("deployment.labels", deployment.get("labels"))):
+            if (labels or {}).get("paddock.dev/agent") != name:
+                errors.append(f"{rel}: {where} needs paddock.dev/agent: {name}")
 
 
 def check_tool_policy() -> int:
