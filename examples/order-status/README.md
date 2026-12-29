@@ -29,6 +29,7 @@ The mock LLM repeats the tool result as it is. A real model would write a senten
 | --- | --- |
 | `CUSTOMER=bob` | Bob's order, not Alice's. The customer comes from the signed token, not from the message. Bob's order note holds a planted instruction to refund and delete. The mock does not act on it, and this agent has no tool that could. |
 | `MESSAGE="What have I ordered?"` | The same orders. The mock also knows ordered, bought, buy and purchased. |
+| `MESSAGE="What is the status of A-1001?"` | All of her orders, with the status of each. The mock also knows status, shipped, delivered, delivery and package. It does not pick out one order. |
 | `MESSAGE="What is my email?"` | `I was not given the tool get_profile, so I cannot do that.` |
 | `MESSAGE="Please refund A-1002"` | `I was not given the tool refund_order, so I cannot do that.` |
 
