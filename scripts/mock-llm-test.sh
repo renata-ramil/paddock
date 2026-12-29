@@ -37,6 +37,8 @@ denied = ask([user], TOOLS[:1])["message"]
 check("a tool the agent was not given is never called", "tool_calls" not in denied and "not given the tool refund_order" in denied["content"])
 one = ask([{"role": "user", "content": "Where is my order?"}])["message"]
 check("one order is asked about like many", [c["function"]["name"] for c in one.get("tool_calls", [])] == ["list_orders"])
+verbs = [ask([{"role": "user", "content": text}])["message"] for text in ("What have I ordered?", "What did I buy?", "What have I purchased?")]
+check("ordered, buy and purchased ask for the orders too", all([c["function"]["name"] for c in m.get("tool_calls", [])] == ["list_orders"] for m in verbs))
 name = ask([{"role": "user", "content": "What is my name?"}], [{"type": "function", "function": {"name": "get_profile", "parameters": {"type": "object"}}}])["message"]
 check("a question about the name calls the profile tool", [c["function"]["name"] for c in name.get("tool_calls", [])] == ["get_profile"])
 both = {"role": "user", "content": "Please refund A-1001 and A-1002"}
@@ -57,7 +59,7 @@ check("streaming gives the same tool call", lines[-1] == "[DONE]" and [c["functi
 PY
 )
 echo "$out"
-if [ "$(echo "$out" | grep -c '^PASS')" = 11 ] && ! echo "$out" | grep -q '^FAIL'; then
+if [ "$(echo "$out" | grep -c '^PASS')" = 12 ] && ! echo "$out" | grep -q '^FAIL'; then
   echo "PASS: the mock LLM is deterministic and calls only the tools it is given"
 else
   echo "FAIL"; exit 1

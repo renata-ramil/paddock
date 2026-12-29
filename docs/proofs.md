@@ -172,7 +172,7 @@ How to read it:
 
 ## 6. Mock LLM (`mock-llm-test.sh`)
 
-The mock LLM (`mockllm/`) stands in for a real model behind the same OpenAI-compatible API, so an agent can run without an API key. This proof checks eleven things.
+The mock LLM (`mockllm/`) stands in for a real model behind the same OpenAI-compatible API, so an agent can run without an API key. This proof checks twelve things.
 
 ```
 PASS  a matching message calls the tool with its arguments
@@ -181,6 +181,7 @@ PASS  an order id typed in lower case gives the same order and idempotency key
 PASS  a tool result ends the turn and is in the reply
 PASS  a tool the agent was not given is never called
 PASS  one order is asked about like many
+PASS  ordered, buy and purchased ask for the orders too
 PASS  a question about the name calls the profile tool
 PASS  two order ids in one message get one call each, then the turn ends
 PASS  a missing argument is asked for, not made up
