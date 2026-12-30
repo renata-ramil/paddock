@@ -67,6 +67,9 @@ check "account-info: has no delete tool" "not given the tool delete_account" "de
 refund_id() { grep -oE 'R-[0-9a-f]{8}' <<<"$out" | head -1; }
 ask refund-desk alice "refund please"
 check "refund-desk: asks for the order id and refunds nothing without one" "Which order id?" "TOOL  refund_order"
+ask refund-desk alice "Please refund my order"
+check "refund-desk: without an order id it lists her orders, so she can pick one" "A-1002" "B-2001"
+check "refund-desk: without an order id it asks for one after the list and refunds nothing" "Which order id?" "TOOL  refund_order"
 ask refund-desk alice "Please refund A-1001"
 first=$(refund_id)
 check "refund-desk: alice refunds her order" "refund_pending"
