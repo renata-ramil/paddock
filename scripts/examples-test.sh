@@ -64,6 +64,26 @@ check "account-info: has no refund tool" "not given the tool refund_order" "refu
 ask account-info alice "Please delete my account"
 check "account-info: has no delete tool" "not given the tool delete_account" "deletion_scheduled"
 
+# A wrong model setting must stop `make model` before it changes anything, so a run that goes through is the failure
+model() { # settings for scripts/examples-model.sh, as NAME=value
+  out=$(env -u MODEL_URL -u MODEL_NAME -u MODEL_KEY "$@" scripts/examples-model.sh 2>&1) && out="$out
+the example failed"
+  [ "$(kubectl get modelconfig examples-model-config -n kagent -o jsonpath='{.spec.model} {.spec.openAI.baseUrl}')" = "paddock-mock $url" ] || out="$out
+the example failed"
+}
+model MODEL_URL=http://api.example.com/v1 MODEL_NAME=some-model
+check "make model: a URL that is not https is refused and the mock stays" "MODEL_URL must be a public https URL on port 443"
+model MODEL_URL=https://api.example.com:8443/v1 MODEL_NAME=some-model
+check "make model: a URL on another port is refused and the mock stays" "MODEL_URL must be a public https URL on port 443"
+model "MODEL_URL=https://api.example.com/v1?key=abc" MODEL_NAME=some-model
+check "make model: a URL with a query string is refused and the mock stays" "MODEL_URL must be a public https URL on port 443"
+model MODEL_URL=https://api.example.com/v1
+check "make model: a URL with no model name is refused and the mock stays" "MODEL_NAME is missing"
+model MODEL_NAME=some-model
+check "make model: a model name with no URL is refused and the mock stays" "MODEL_NAME and MODEL_KEY need MODEL_URL"
+model MODEL_KEY=not-a-real-key
+check "make model: a key with no URL is refused and the mock stays" "MODEL_NAME and MODEL_KEY need MODEL_URL"
+
 refund_id() { grep -oE 'R-[0-9a-f]{8}' <<<"$out" | head -1; }
 ask refund-desk alice "refund please"
 check "refund-desk: asks for the order id and refunds nothing without one" "Which order id?" "TOOL  refund_order"

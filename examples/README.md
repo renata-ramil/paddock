@@ -82,6 +82,7 @@ make model
 
 - The example agents restart with the new model on their own.
 - The URL must be public https on port 443. NetworkPolicy blocks everything else from agent pods.
+- A URL that is not https on port 443, a URL with no `MODEL_NAME`, or a name or key with no URL stops with a message. The model stays as it was. `make test-examples` checks this.
 - `make up` also runs `make model`. Set the same variables there to keep a real model.
 - `make test-examples` expects the mock and stops with a message if a real model is set. A real model words its answers differently.
 - `support-agent` does not use this setting. It stays on Gemini.
