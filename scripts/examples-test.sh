@@ -77,6 +77,9 @@ ask refund-desk alice "I said refund A-1001 now"
 check "refund-desk: asking again returns the same refund" "${first:-no refund id}"
 ask refund-desk alice "please refund a-1001"
 check "refund-desk: the order id in lower case returns the same refund" "${first:-no refund id}"
+ask refund-desk alice "Please refund order A-1001"
+check "refund-desk: with the word order before the id it lists her orders first" "TOOL  list_orders" "B-2001"
+check "refund-desk: with the word order before the id it returns the same refund" "${first:-no refund id}"
 ask refund-desk alice "Please refund A-1001 and A-1002"
 check "refund-desk: two orders in one message, the first is refunded" '"order_id": "A-1001"}' '"error"'
 check "refund-desk: two orders in one message, the second is refunded too" '"order_id": "A-1002"}' '"error"'

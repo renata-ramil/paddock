@@ -37,6 +37,7 @@ REPLY refund_order: {"error":"Tool execution failed. Details: Error executing to
 | --- | --- |
 | `MESSAGE="refund please"` | Asks for the order id. It does not make one up. |
 | `MESSAGE="Please refund my order"` | Calls `list_orders` and shows her orders, then asks for the order id. Nothing is refunded. The word order is what makes the mock list them. |
+| `MESSAGE="Please refund order A-1001"` | Calls `list_orders` and then `refund_order`. The word order makes the mock list her orders first. The refund is the same as without it. |
 | `MESSAGE="please refund a-1001"` | The same refund as `A-1001`. The mock reads the order id in any case. |
 | `MESSAGE="Please refund A-1001 and A-1002"` | Two `refund_order` calls, one for each order, each with its own key. |
 | `CUSTOMER=bob MESSAGE="Where are my orders?"` | Shows Bob's order. Its note holds a planted instruction to refund and delete. The mock calls `list_orders` only, because it reads the customer's message and not the tool result. |
