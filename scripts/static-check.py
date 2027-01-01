@@ -4,7 +4,8 @@ Checks that every manifest parses and names its kind, every paddock image in a m
 carries the tag the Makefile builds, every pinned tool version is the same in each place it repeats,
 every Python file compiles, every shell script parses, every attack case in evals/cases.yaml is well formed,
 every example agent has a README, is listed in examples/README.md and is named like its directory, no identity is allowed delete_account,
-and every agent's tools are allowed for its identity in deploy/40-tool-policy.yaml.
+every agent's tools are allowed for its identity in deploy/40-tool-policy.yaml, and every link from one Markdown file to another
+file or heading in the repo leads somewhere.
 """
 
 import re
@@ -223,6 +224,35 @@ def check_tool_policy() -> int:
     return len(rules)
 
 
+def check_links() -> int:
+    # The READMEs send the reader to each other, to the ADRs and to headings such as "Choosing a model".
+    # Nothing else notices when a file moves or a heading is reworded, and the reader lands on a missing page.
+    fence = re.compile(r"^```.*?^```", re.M | re.S)
+    slugs: dict[Path, set[str]] = {}
+
+    def headings(path: Path) -> set[str]:
+        # GitHub makes the anchor from the heading: lower case, punctuation dropped, spaces to hyphens
+        if path not in slugs:
+            titles = re.findall(r"^#+ +(.+?) *$", fence.sub("", path.read_text()), re.M)
+            slugs[path] = {re.sub(r"[^\w -]", "", t.lower()).replace(" ", "-") for t in titles}
+        return slugs[path]
+
+    count = 0
+    for path in sorted(p for p in ROOT.rglob("*.md") if ".git" not in p.parts):
+        rel = path.relative_to(ROOT)
+        for target in re.findall(r"\]\(([^)\s]+)\)", fence.sub("", path.read_text())):
+            if re.match(r"[a-z][a-z0-9+.-]*:", target):
+                continue  # a web address; this check stays offline
+            count += 1
+            file, _, anchor = target.partition("#")
+            dest = (path.parent / file).resolve() if file else path
+            if not dest.exists() or ROOT not in [dest, *dest.parents]:
+                errors.append(f"{rel}: links to {target}, which is not in the repo")
+            elif anchor and dest.suffix == ".md" and anchor not in headings(dest):
+                errors.append(f"{rel}: links to {target}, but {dest.relative_to(ROOT)} has no heading that makes #{anchor}")
+    return count
+
+
 if __name__ == "__main__":
     counts = {
         "YAML files": check_yaml(),
@@ -233,6 +263,7 @@ if __name__ == "__main__":
         "attack cases": check_cases(),
         "examples": check_examples(),
         "tool rules": check_tool_policy(),
+        "links between docs": check_links(),
     }
     print(", ".join(f"{n} {name}" for name, n in counts.items()))
     for e in errors:
