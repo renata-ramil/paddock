@@ -49,6 +49,18 @@ out=$(NAME=order-status CUSTOMER=Alice scripts/example.sh 2>&1) && out="$out
 the example failed"
 check "order-status: a customer the shop does not have is refused before anything is asked" "CUSTOMER must be alice, bob or carol" "ASK "
 
+# A name that is not an example must stop the script too, and list the names that work
+wrong_name() { # NAME as given to make example
+  out=$(NAME=$1 scripts/example.sh 2>&1) && out="$out
+the example failed"
+}
+wrong_name order-stauts
+check "make example: a mistyped name is refused with the list of examples" "examples: account-info order-status refund-desk" "ASK "
+wrong_name ""
+check "make example: no name is refused with the list of examples" "examples: account-info order-status refund-desk" "ASK "
+wrong_name ../examples/order-status
+check "make example: a path in place of a name is refused" "usage: make example NAME=<name>" "ASK "
+
 ask account-info alice "What is my email?"
 check "account-info: alice sees her profile and nobody else's" "alice@example.com" "bob@example.com"
 ask account-info bob "What is my email?"

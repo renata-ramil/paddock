@@ -33,7 +33,7 @@ make example NAME=account-info MESSAGE="Show my profile and my orders"
 make example NAME=refund-desk MESSAGE="Please refund A-1001"
 ```
 
-- `NAME` is a directory here.
+- `NAME` is a directory here. Any other name, or none, stops with the list of examples before anything is deployed.
 - `CUSTOMER` is alice (default), bob or carol. The script signs a login token for that customer. The agent cannot name a customer on its own. Any other name stops with a message before anything is deployed.
 - `MESSAGE` is what to ask. Each example has a default.
 
